@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/build-lumora-ipa.yml"
+      - "patches/decks.patch"
+      - "assets/vinyl.jpg.b64"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   package-ios:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       SENTRY_IGNORE_ERRORS: 'true'
       ORG_GRADLE_PROJECT_org.gradle.workers.max: '2'
@@ -787,7 +789,12 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew scripts/build_ios.sh
-          python3 scripts/generate_lumora_icon.py
+          git apply --check "$GITHUB_WORKSPACE/patches/decks.patch"
+          git apply "$GITHUB_WORKSPACE/patches/decks.patch"
+          base64 -D -i "$GITHUB_WORKSPACE/assets/vinyl.jpg.b64" -o "$RUNNER_TEMP/vinyl.jpg"
+          echo "7f3d93b166823a78fe99bd5875697410de91d3adfa6c6b7424cce6d219f70d14  $RUNNER_TEMP/vinyl.jpg" | shasum -a 256 -c -
+          sips -s format png "$RUNNER_TEMP/vinyl.jpg" --out iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          sips -Z 256 -s format png "$RUNNER_TEMP/vinyl.jpg" --out shared/src/commonMain/composeResources/drawable/lumora_logo.png
           python3 scripts/check_compose_resource_escapes.py
           bash -n scripts/build_ios.sh
           python3 scripts/test_build_ios.py
@@ -811,4 +818,4 @@ jobs:
             upstream/dist/Lumora-Music.sha256
             upstream/MOCHY_PORT_NOTICE.md
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
