@@ -1,0 +1,724 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,5 @@
++> **Lumora Music (independent iOS development preview).** This independent GPL-3.0 port is a modified Metrolist checkout, with a dark appearance adapted from [Mochy Music by realidkroo and contributors](https://github.com/realidkroo/Mochy-Music). Not an official release of either project. See [MOCHY_PORT_NOTICE.md](MOCHY_PORT_NOTICE.md) for source provenance and scope.
++
+ <div style="display: flex; gap: 1rem;">
+   <img src="fastlane/metadata/android/en-US/images/icon.png" alt="Metrolist app icon" width="200" height="200" />
+   <div>
+diff --git a/iosApp/Configuration/Config.xcconfig b/iosApp/Configuration/Config.xcconfig
+--- a/iosApp/Configuration/Config.xcconfig
++++ b/iosApp/Configuration/Config.xcconfig
+@@ -4,8 +4,8 @@
+ //
+ 
+ PRODUCT_NAME = Metrolist
+-PRODUCT_BUNDLE_IDENTIFIER = com.metrolist.MetrolistApp
+-METROLIST_APP_GROUP_ID = group.com.metrolist.MetrolistApp
++PRODUCT_BUNDLE_IDENTIFIER = com.mrlyh666.lumora.music
++METROLIST_APP_GROUP_ID = group.com.mrlyh666.lumora.music
+ CODE_SIGN_ENTITLEMENTS = Configuration/iosApp.entitlements
+ INFOPLIST_PREPROCESS = YES
+ INFOPLIST_PREFIX_HEADER = $(DERIVED_FILE_DIR)/MetrolistVersion.h
+diff --git a/iosApp/Configuration/Info.plist b/iosApp/Configuration/Info.plist
+--- a/iosApp/Configuration/Info.plist
++++ b/iosApp/Configuration/Info.plist
+@@ -5,7 +5,7 @@
+     <key>CFBundleDevelopmentRegion</key>
+     <string>$(DEVELOPMENT_LANGUAGE)</string>
+     <key>CFBundleDisplayName</key>
+-    <string>Metrolist</string>
++    <string>Lumora Music</string>
+     <key>CFBundleExecutable</key>
+     <string>$(EXECUTABLE_NAME)</string>
+     <key>CFBundleIdentifier</key>
+@@ -30,7 +30,7 @@
+             <key>CFBundleURLSchemes</key>
+             <array>
+                 <string>metrolist-auth</string>
+-                <string>metrolist</string>
++                <string>lumora</string>
+             </array>
+         </dict>
+     </array>
+@@ -48,7 +48,7 @@
+         <string>_sendspin-server._tcp.</string>
+     </array>
+     <key>NSLocalNetworkUsageDescription</key>
+-    <string>Metrolist uses the local network to find nearby devices for casting and Device Connect.</string>
++    <string>Lumora Music uses the local network to find nearby devices for casting and Device Connect.</string>
+ 	<key>UIFileSharingEnabled</key>
+ 	<true/>
+ 	<key>LSSupportsOpeningDocumentsInPlace</key>
+@@ -65,7 +65,7 @@
+     </array>
+     <key>BGTaskSchedulerPermittedIdentifiers</key>
+     <array>
+-        <string>com.metrolist.automatic-backup</string>
++        <string>com.mrlyh666.lumora.music.automatic-backup</string>
+     </array>
+     <key>UILaunchScreen</key>
+     <dict/>
+@@ -81,7 +81,7 @@
+         <string>UIInterfaceOrientationLandscapeRight</string>
+     </array>
+     <key>NSMicrophoneUsageDescription</key>
+-    <string>Metrolist uses the microphone to recognize music playing nearby.</string>
++    <string>Lumora Music uses the microphone to recognize music playing nearby.</string>
+     <key>NSAppTransportSecurity</key>
+     <dict>
+         <key>NSAllowsArbitraryLoads</key>
+diff --git a/iosApp/Configuration/iosApp.entitlements b/iosApp/Configuration/iosApp.entitlements
+--- a/iosApp/Configuration/iosApp.entitlements
++++ b/iosApp/Configuration/iosApp.entitlements
+@@ -2,10 +2,6 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
+-    <key>com.apple.developer.associated-domains</key>
+-    <array>
+-        <string>applinks:metrolist.cc</string>
+-    </array>
+     <key>com.apple.security.application-groups</key>
+     <array>
+         <string>$(METROLIST_APP_GROUP_ID)</string>
+diff --git a/iosApp/MetrolistWidget/Info.plist b/iosApp/MetrolistWidget/Info.plist
+--- a/iosApp/MetrolistWidget/Info.plist
++++ b/iosApp/MetrolistWidget/Info.plist
+@@ -5,7 +5,7 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>Metrolist</string>
++	<string>Lumora Music</string>
+ 	<key>CFBundleExecutable</key>
+ 	<string>$(EXECUTABLE_NAME)</string>
+ 	<key>CFBundleIdentifier</key>
+diff --git a/iosApp/MetrolistWidget/MetrolistWidget.xcconfig b/iosApp/MetrolistWidget/MetrolistWidget.xcconfig
+--- a/iosApp/MetrolistWidget/MetrolistWidget.xcconfig
++++ b/iosApp/MetrolistWidget/MetrolistWidget.xcconfig
+@@ -1,7 +1,7 @@
+ #include "../Configuration/Config.xcconfig"
+ 
+ PRODUCT_NAME = MetrolistWidget
+-PRODUCT_BUNDLE_IDENTIFIER = com.metrolist.MetrolistApp.widget
++PRODUCT_BUNDLE_IDENTIFIER = com.mrlyh666.lumora.music.widget
+ CODE_SIGN_ENTITLEMENTS = MetrolistWidget/MetrolistWidget.entitlements
+ INFOPLIST_FILE = MetrolistWidget/Info.plist
+ IPHONEOS_DEPLOYMENT_TARGET = 17.0
+diff --git a/iosApp/MetrolistWidget/WidgetSupport.swift b/iosApp/MetrolistWidget/WidgetSupport.swift
+--- a/iosApp/MetrolistWidget/WidgetSupport.swift
++++ b/iosApp/MetrolistWidget/WidgetSupport.swift
+@@ -15,7 +15,7 @@
+ 
+ /// App group storage written by IosWidgets in shared/src/iosMain.
+ enum WidgetStore {
+-    // SideStore registers the app group under the signing team, as group.com.metrolist.MetrolistApp.TEAMID, and only
++    // SideStore registers the app group under the signing team, as group.com.mrlyh666.lumora.music.TEAMID, and only
+     // the embedded provisioning profile names it. IosWidgets in shared/src/iosMain resolves it the same way.
+     static let group: String? = {
+         guard let configured = Bundle.main.object(forInfoDictionaryKey: "MetrolistWidgetAppGroupIdentifier") as? String,
+@@ -56,14 +56,14 @@
+ }
+ 
+ enum WidgetLinks {
+-    static let player = URL(string: "metrolist://player")
++    static let player = URL(string: "lumora://player")
+ 
+     // Metrolist only records for a link carrying the token it stored for the widget; see IosWidgets.isRecognizeLink.
+     static var recognize: URL? {
+         guard let group = WidgetStore.group,
+               let token = UserDefaults(suiteName: group)?.string(forKey: "MetrolistWidgetRecognizeToken")
+-        else { return URL(string: "metrolist://recognize") }
+-        return URL(string: "metrolist://recognize?token=\(token)")
++        else { return URL(string: "lumora://recognize") }
++        return URL(string: "lumora://recognize?token=\(token)")
+     }
+ }
+ 
+diff --git a/iosApp/iosApp.swift b/iosApp/iosApp.swift
+--- a/iosApp/iosApp.swift
++++ b/iosApp/iosApp.swift
+@@ -67,7 +67,7 @@
+ }
+ 
+ private final class AutomaticBackupAppDelegate: NSObject, UIApplicationDelegate {
+-    private static let taskIdentifier = "com.metrolist.automatic-backup"
++    private static let taskIdentifier = "com.mrlyh666.lumora.music.automatic-backup"
+     private let settingsChanged = Notification.Name("com.metrolist.automaticBackupSettingsChanged")
+     private var sentryConsentObserver: SentryConsentObserver?
+ 
+@@ -191,7 +191,7 @@
+             .onOpenURL { url in
+                 // The recognizer widget opens this link because recording needs the app in the foreground.
+                 // Links from anywhere else only open the app.
+-                if url.scheme == "metrolist", url.host == "recognize" {
++                if url.scheme == "lumora", url.host == "recognize" {
+                     guard IosWidgets.shared.isRecognizeLink(url: url.absoluteString) else { return }
+                     IosRecognitionWidget.shared.showListening()
+                     Task {
+diff --git a/scripts/build_ios.sh b/scripts/build_ios.sh
+--- a/scripts/build_ios.sh
++++ b/scripts/build_ios.sh
+@@ -9,7 +9,7 @@
+ derived_data_dir="$root_dir/iosApp/DerivedData"
+ scheme="iosApp"
+ project_path="$root_dir/iosApp/iosApp.xcodeproj"
+-bundle_id="com.metrolist.MetrolistApp"
++bundle_id="com.mrlyh666.lumora.music"
+ 
+ mode="sim"
+ configuration="Debug"
+diff --git a/scripts/generate_altstore_source.py b/scripts/generate_altstore_source.py
+--- a/scripts/generate_altstore_source.py
++++ b/scripts/generate_altstore_source.py
+@@ -10,7 +10,7 @@
+ import json
+ from pathlib import Path
+ 
+-BUNDLE_ID = "com.metrolist.MetrolistApp"
++BUNDLE_ID = "com.mrlyh666.lumora.music"
+ MIN_OS_VERSION = "15.0"
+ 
+ 
+diff --git a/scripts/test_build_ios.py b/scripts/test_build_ios.py
+--- a/scripts/test_build_ios.py
++++ b/scripts/test_build_ios.py
+@@ -38,7 +38,7 @@
+     xcconfig = xcconfig_path.read_text()
+     inherited_settings = {
+         "PRODUCT_NAME": "Metrolist",
+-        "PRODUCT_BUNDLE_IDENTIFIER": "com.metrolist.MetrolistApp",
++        "PRODUCT_BUNDLE_IDENTIFIER": "com.mrlyh666.lumora.music",
+         "CODE_SIGN_ENTITLEMENTS": "Configuration/iosApp.entitlements",
+         "SWIFT_VERSION": "5.9",
+         "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+@@ -56,7 +56,7 @@
+         assert f"{setting} = {value}" in xcconfig, setting
+         assert f"{setting} =" not in xcode_project, setting
+     entitlements = plistlib.loads((repository / "iosApp/Configuration/iosApp.entitlements").read_bytes())
+-    assert entitlements["com.apple.developer.associated-domains"] == ["applinks:metrolist.cc"]
++    assert "com.apple.developer.associated-domains" not in entitlements
+     build_script = (repository / "scripts/build_ios.sh").read_text()
+     for check in ("CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion", "lipo", "vtool", "unzip -tq"):
+         assert check in build_script, f"IPA check missing: {check}"
+diff --git a/shared/src/androidMain/kotlin/com/metrolist/shared/settings/PlatformSettings.android.kt b/shared/src/androidMain/kotlin/com/metrolist/shared/settings/PlatformSettings.android.kt
+--- a/shared/src/androidMain/kotlin/com/metrolist/shared/settings/PlatformSettings.android.kt
++++ b/shared/src/androidMain/kotlin/com/metrolist/shared/settings/PlatformSettings.android.kt
+@@ -34,3 +34,5 @@
+ internal actual fun defaultMinimizeToTrayOnClose(): Boolean = false
+ 
+ internal actual fun isDesktopMac(): Boolean = false
++
++internal actual fun defaultMochyAppearance(): Boolean = false
+diff --git a/shared/src/commonMain/composeResources/values/strings.xml b/shared/src/commonMain/composeResources/values/strings.xml
+--- a/shared/src/commonMain/composeResources/values/strings.xml
++++ b/shared/src/commonMain/composeResources/values/strings.xml
+@@ -6324,4 +6324,9 @@
+     <string name="remote_api_revoke">Revoke</string>
+     <!-- Translators: %1$s is the name of a client. -->
+     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
++    <string name="lumora_app_name" translatable="false">Lumora Music</string>
++    <string name="mochy_appearance_preset">Lumora appearance</string>
++    <string name="mochy_appearance_description">Restore the dark monochrome theme, floating navigation, cover art and player style.</string>
++    <string name="mochy_appearance_confirmation">Replace the current appearance settings with the Lumora preset? Your library and accounts will not be changed.</string>
++    <string name="mochy_port_credit">Lumora Music is an independent GPL-3.0 iOS port. Inspired by Mochy Music, by realidkroo and contributors, and built on Metrolist. View the original project.</string>
+ </resources>
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/PlatformSettings.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/PlatformSettings.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/PlatformSettings.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/PlatformSettings.kt
+@@ -14,6 +14,11 @@
+ internal expect fun defaultMinimizeToTrayOnClose(): Boolean
+ 
+ internal expect fun isDesktopMac(): Boolean
++
++/** Only the iOS port opts into the Mochy-inspired defaults. */
++internal expect fun defaultMochyAppearance(): Boolean
++
++internal const val MOCHY_THEME_SEED = 0xFF8E8E8EL
+ 
+ internal val largeSettingKeys =
+     setOf(
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+@@ -312,6 +312,7 @@
+     private val settingTypes = mutableMapOf<String, SettingType>()
+     private val preferenceRefreshers = mutableMapOf<String, () -> Unit>()
+     private val preferenceDefaults = mutableMapOf<String, Any?>()
++    private val mochyAppearanceDefaults = defaultMochyAppearance()
+ 
+     init {
+         if ((settings as? DeferredSecretMigrationSettings)?.secretRecoveryPending != true) migrateInitialSettings()
+@@ -420,12 +421,12 @@
+     var knownUploadIdsJson by preference(KnownUploadIdsJsonKey, "")
+     var hasNewUploads by preference(HasNewUploadsKey, false)
+ 
+-    var materialYouEnabled by preference(true)
+-    var dynamicTheme by preference(true)
+-    var themeMode by preference(ThemeMode.AUTO)
++    var materialYouEnabled by preference(!mochyAppearanceDefaults)
++    var dynamicTheme by preference(!mochyAppearanceDefaults)
++    var themeMode by preference(if (mochyAppearanceDefaults) ThemeMode.DARK else ThemeMode.AUTO)
+     var autoPureBlack by preference(AutoPureBlackKey, false)
+-    var selectedThemeColor by preference(0L)
+-    var themePaletteStyle by preference(ThemePaletteStyle.DYNAMIC)
++    var selectedThemeColor by preference(if (mochyAppearanceDefaults) MOCHY_THEME_SEED else 0L)
++    var themePaletteStyle by preference(if (mochyAppearanceDefaults) ThemePaletteStyle.MONOCHROME else ThemePaletteStyle.DYNAMIC)
+     var matugenTheme by preference(MatugenThemeKey, false)
+ 
+     var appFont by preference(FontOption.SYSTEM)
+@@ -462,8 +463,8 @@
+ 
+     var miniplayerFocusMode by preference(false)
+     var pinMiniplayerOnHyprland by preference(PinMiniplayerOnHyprlandKey, false)
+-    var miniPlayerBackgroundStyle by preference("DEFAULT")
+-    var playerThumbnailStyle by preference(PlayerThumbnailStyle.COMPACT)
++    var miniPlayerBackgroundStyle by preference(if (mochyAppearanceDefaults) "BLURRED_ARTWORK" else "DEFAULT")
++    var playerThumbnailStyle by preference(if (mochyAppearanceDefaults) PlayerThumbnailStyle.FULLSCREEN else PlayerThumbnailStyle.COMPACT)
+     var castEnabled by preference(CastEnabledKey, true)
+     var castVolumeStep by preference(CastVolumeStepKey, 5)
+     var showPlayerCastButton by preference(ShowPlayerCastButtonKey, true)
+@@ -472,8 +473,8 @@
+ 
+     val isPlayerCastButtonVisible: Boolean
+         get() = (castEnabled || deviceConnectEnabled) && showPlayerCastButton
+-    var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
+-    var sliderStyle by preference(SliderStyle.DEFAULT)
++    var playerBackgroundStyle by preference(if (mochyAppearanceDefaults) PlayerBackgroundStyle.ANIMATED_GRADIENT else PlayerBackgroundStyle.SOLID)
++    var sliderStyle by preference(if (mochyAppearanceDefaults) SliderStyle.SLIM else SliderStyle.DEFAULT)
+     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
+     var playbackSpeed by preference(PlaybackSpeedKey, 1f)
+     var playbackPitch by preference(PlaybackPitchKey, 1f)
+@@ -503,10 +504,10 @@
+     var equalizerEnabled by preference(EqualizerEnabledKey, false)
+     var audioBoostDb by preference(AudioBoostDbKey, 0f)
+     var playerType by preference(PlayerType.MODERN)
+-    var miniPlayerType by preference(MiniPlayerType.EXPRESSIVE)
++    var miniPlayerType by preference(if (mochyAppearanceDefaults) MiniPlayerType.MODERN else MiniPlayerType.EXPRESSIVE)
+     var useRoundedRectPlayButton by preference(false)
+     var playerActionsAtBottom by preference(PlayerActionsAtBottomKey, false)
+-    var monochromePlayerControls by preference(MonochromePlayerControlsKey, false)
++    var monochromePlayerControls by preference(MonochromePlayerControlsKey, mochyAppearanceDefaults)
+     var cropAlbumArt by preference(true)
+     var swapPlayerControls by preference(false)
+     var immersivePlayer by preference(false)
+@@ -517,8 +518,8 @@
+     var multilineSongTitles by preference(MultilineSongTitlesKey, false)
+     var forceBottomNavBar by preference(ForceBottomNavBarKey, false)
+     var slimNavBar by preference(SlimNavBarKey, false)
+-    var floatingNavBar by preference(FloatingNavBarKey, false)
+-    var floatingTopBar by preference(FloatingTopBarKey, false)
++    var floatingNavBar by preference(FloatingNavBarKey, mochyAppearanceDefaults)
++    var floatingTopBar by preference(FloatingTopBarKey, mochyAppearanceDefaults)
+     var floatingSearch by preference(false)
+     var voiceSearchEnabled by preference(VoiceSearchEnabledKey, true)
+ 
+@@ -1295,6 +1296,23 @@
+         { name, fallback -> enumEntries<E>().getOrElse(settings.getInt(name, fallback.ordinal)) { fallback } },
+         { name, value -> settings.putInt(name, value.ordinal) },
+     )
++
++    internal fun restoreMochyAppearance() {
++        if (!mochyAppearanceDefaults) return
++        materialYouEnabled = defaultValue(this::materialYouEnabled)
++        dynamicTheme = defaultValue(this::dynamicTheme)
++        themeMode = defaultValue(this::themeMode)
++        selectedThemeColor = defaultValue(this::selectedThemeColor)
++        themePaletteStyle = defaultValue(this::themePaletteStyle)
++        miniPlayerBackgroundStyle = defaultValue(this::miniPlayerBackgroundStyle)
++        playerThumbnailStyle = defaultValue(this::playerThumbnailStyle)
++        playerBackgroundStyle = defaultValue(this::playerBackgroundStyle)
++        miniPlayerType = defaultValue(this::miniPlayerType)
++        sliderStyle = defaultValue(this::sliderStyle)
++        monochromePlayerControls = defaultValue(this::monochromePlayerControls)
++        floatingNavBar = defaultValue(this::floatingNavBar)
++        floatingTopBar = defaultValue(this::floatingTopBar)
++    }
+ 
+     @Suppress("UNCHECKED_CAST")
+     fun <T> defaultValue(property: KProperty0<T>): T = preferenceDefaults.getValue(property.name) as T
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
+@@ -132,7 +132,6 @@
+ import com.metrolist.shared.generated.resources.app_font_reset
+ import com.metrolist.shared.generated.resources.app_font_reset_description
+ import com.metrolist.shared.generated.resources.app_language_system
+-import com.metrolist.shared.generated.resources.app_name
+ import com.metrolist.shared.generated.resources.back
+ import com.metrolist.shared.generated.resources.calculating
+ import com.metrolist.shared.generated.resources.cancel
+@@ -157,7 +156,8 @@
+ import com.metrolist.shared.generated.resources.liked_songs
+ import com.metrolist.shared.generated.resources.listen_together
+ import com.metrolist.shared.generated.resources.loading
+-import com.metrolist.shared.generated.resources.logo
++import com.metrolist.shared.generated.resources.lumora_app_name
++import com.metrolist.shared.generated.resources.lumora_logo
+ import com.metrolist.shared.generated.resources.mysterious_fourth_tab
+ import com.metrolist.shared.generated.resources.mysterious_fourth_tab_description
+ import com.metrolist.shared.generated.resources.offline_mode
+@@ -1805,8 +1805,8 @@
+ 
+                             MobileRoute.About -> {
+                                 AboutScreen(
+-                                    logo = painterResource(Res.drawable.logo),
+-                                    appName = stringResource(Res.string.app_name),
++                                    logo = painterResource(Res.drawable.lumora_logo),
++                                    appName = stringResource(Res.string.lumora_app_name),
+                                     onNavigateBack = ::back,
+                                     bottomInset = padding.calculateBottomPadding(),
+                                     onDevtoolsUnlocked = {
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/onboarding/OnboardingContent.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/onboarding/OnboardingContent.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/onboarding/OnboardingContent.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/onboarding/OnboardingContent.kt
+@@ -77,6 +77,7 @@
+ import androidx.lifecycle.compose.currentStateAsState
+ import com.metrolist.shared.generated.resources.Res
+ import com.metrolist.shared.generated.resources.app_name
++import com.metrolist.shared.generated.resources.lumora_app_name
+ import com.metrolist.shared.generated.resources.onboarding_notification_downloads
+ import com.metrolist.shared.generated.resources.onboarding_notification_playback
+ import com.metrolist.shared.generated.resources.onboarding_privacy_open_failed
+@@ -87,6 +88,7 @@
+ import com.metrolist.shared.generated.resources.onboarding_step_of
+ import com.metrolist.shared.generated.resources.pause
+ import com.metrolist.shared.generated.resources.play
++import com.metrolist.shared.settings.defaultMochyAppearance
+ import com.metrolist.shared.ui.components.GroupedListItem
+ import com.metrolist.shared.ui.icons.MetrolistIcons
+ import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
+@@ -209,7 +211,10 @@
+                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                             ) {
+                                 welcomeContent(Modifier.size(24.dp))
+-                                Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.titleMedium)
++                                Text(
++                                    stringResource(if (defaultMochyAppearance()) Res.string.lumora_app_name else Res.string.app_name),
++                                    style = MaterialTheme.typography.titleMedium,
++                                )
+                                 Spacer(Modifier.weight(1f))
+                                 IconButton(onClick = { onPausedChange(!paused) }, shapes = IconButtonDefaults.shapes()) {
+                                     Icon(
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
+@@ -83,10 +83,12 @@
+ import com.metrolist.shared.generated.resources.devtools_enabled
+ import com.metrolist.shared.generated.resources.metro_easter_egg_disabled
+ import com.metrolist.shared.generated.resources.metro_easter_egg_enabled
++import com.metrolist.shared.generated.resources.mochy_port_credit
+ import com.metrolist.shared.generated.resources.play
+ import com.metrolist.shared.generated.resources.stands_with_palestine
+ import com.metrolist.shared.settings.Settings
+ import com.metrolist.shared.settings.SliderStyle
++import com.metrolist.shared.settings.defaultMochyAppearance
+ import com.metrolist.shared.ui.components.CollapsingTopAppBar
+ import com.metrolist.shared.ui.components.images.AsyncImage
+ import com.metrolist.shared.ui.icons.MetrolistIcons
+@@ -231,6 +233,21 @@
+                 colorScheme = colorScheme,
+                 onLogoClick = ::handleLogoClick,
+             )
++
++            if (defaultMochyAppearance()) {
++                Text(
++                    text = stringResource(Res.string.mochy_port_credit),
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = colorScheme.onSurfaceVariant,
++                    textAlign = TextAlign.Center,
++                    modifier =
++                        Modifier
++                            .fillMaxWidth()
++                            .clickable(role = Role.Button) {
++                                uriHandler.openUri("https://github.com/realidkroo/Mochy-Music")
++                            }.padding(12.dp),
++                )
++            }
+ 
+             CommunitySection(
+                 text = text,
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
+@@ -89,6 +89,16 @@
+         subtitle = stringResource(Res.string.settings_appearance_overview),
+     ) {
+         group("theme", stringResource(Res.string.appearance_theme)) {
++            if (host.platform == SettingsPlatform.IOS) {
++                action(
++                    id = "mochyAppearancePreset",
++                    title = stringResource(Res.string.mochy_appearance_preset),
++                    description = stringResource(Res.string.mochy_appearance_description),
++                    confirmationMessage = stringResource(Res.string.mochy_appearance_confirmation),
++                ) {
++                    settings.restoreMochyAppearance()
++                }
++            }
+             choice(
+                 id = "themeMode",
+                 title = stringResource(Res.string.theme_mode),
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/CommonTheme.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/CommonTheme.kt
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/CommonTheme.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/CommonTheme.kt
+@@ -33,8 +33,10 @@
+ import com.materialkolor.hct.Hct
+ import com.materialkolor.material3.dynamicColorScheme
+ import com.materialkolor.score.Score
++import com.metrolist.shared.settings.MOCHY_THEME_SEED
+ import com.metrolist.shared.settings.Settings
+ import com.metrolist.shared.settings.ThemePaletteStyle
++import com.metrolist.shared.settings.defaultMochyAppearance
+ import com.metrolist.shared.ui.haptics.MetrolistHapticsProvider
+ import com.metrolist.shared.ui.settings.IosAppearanceProvider
+ import com.metrolist.shared.utils.Logger
+@@ -158,7 +160,17 @@
+     val seed = if (seedColor.isOpaqueAndFinite()) seedColor else seedColor.copy(alpha = 1f).takeIf { it.isOpaqueAndFinite() }
+     val contrast = contrastLevel.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+     val style = resolvePaletteStyle(paletteStyle, seed ?: DefaultThemeColor, seedFromArtwork)
+-    val scheme = generatedColorScheme(seed ?: DefaultThemeColor, isDark, style, contrast)
++    val generated = generatedColorScheme(seed ?: DefaultThemeColor, isDark, style, contrast)
++    val scheme =
++        if (defaultMochyAppearance() &&
++            isDark &&
++            paletteStyle == ThemePaletteStyle.MONOCHROME &&
++            seed?.toArgb() == MOCHY_THEME_SEED.toInt()
++        ) {
++            generated.mochyDarkPalette()
++        } else {
++            generated
++        }
+     if (seed == DefaultThemeColor || scheme.isLegible(isDark)) return scheme
+     Logger.w("Theme", "Generated $paletteStyle palette is illegible; using the default seed")
+     return generatedColorScheme(DefaultThemeColor, isDark, style, contrast)
+diff --git a/shared/src/desktopMain/kotlin/com/metrolist/shared/settings/PlatformSettings.desktop.kt b/shared/src/desktopMain/kotlin/com/metrolist/shared/settings/PlatformSettings.desktop.kt
+--- a/shared/src/desktopMain/kotlin/com/metrolist/shared/settings/PlatformSettings.desktop.kt
++++ b/shared/src/desktopMain/kotlin/com/metrolist/shared/settings/PlatformSettings.desktop.kt
+@@ -1573,3 +1573,5 @@
+         .map { File(it, name) }
+         .firstOrNull { it.isFile && it.canExecute() }
+         ?.absolutePath
++
++internal actual fun defaultMochyAppearance(): Boolean = false
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/MainViewController.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/MainViewController.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/MainViewController.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/MainViewController.kt
+@@ -190,7 +190,12 @@
+ private val oauthCallbackUrls = oauthCallbackUrlChannel.receiveAsFlow()
+ 
+ fun handleOpenUrl(url: String) {
+-    oauthCallbackUrlChannel.trySend(url)
++    val normalized = if (url.startsWith("lumora://")) {
++        url.replaceFirst("lumora://", "metrolist://")
++    } else {
++        url
++    }
++    oauthCallbackUrlChannel.trySend(normalized)
+ }
+ 
+ @Composable
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/settings/IosSecureSettings.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/settings/IosSecureSettings.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/settings/IosSecureSettings.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/settings/IosSecureSettings.kt
+@@ -30,7 +30,7 @@
+  */
+ internal class IosSecureSettings(
+     private val delegate: Settings,
+-    private val keychain: SecretStore = IosKeychain("com.metrolist.MetrolistApp.settings"),
++    private val keychain: SecretStore = IosKeychain("com.mrlyh666.lumora.music.settings"),
+ ) : Settings by delegate,
+     BatchSettings,
+     DeferredSecretMigrationSettings,
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/settings/PlatformSettings.ios.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/settings/PlatformSettings.ios.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/settings/PlatformSettings.ios.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/settings/PlatformSettings.ios.kt
+@@ -21,3 +21,5 @@
+ internal actual fun defaultMinimizeToTrayOnClose(): Boolean = false
+ 
+ internal actual fun isDesktopMac(): Boolean = false
++
++internal actual fun defaultMochyAppearance(): Boolean = true
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosPlaylistWidget.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosPlaylistWidget.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosPlaylistWidget.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosPlaylistWidget.kt
+@@ -189,10 +189,10 @@
+ private fun WidgetQuickPick.openUrl(): String {
+     val builtin = widgetBuiltinPlaylist(targetType, targetId)
+     return when {
+-        builtin == BuiltinPlaylist.HISTORY -> "metrolist://history"
+-        builtin?.collectionType != null -> "metrolist://auto-playlist/${builtin.collectionType}"
+-        targetType == WidgetPlaylistTargetType.LOCAL || builtin != null -> "metrolist://local-playlist/$targetId"
+-        else -> "metrolist://playlist/${targetId.removePrefix("VL")}"
++        builtin == BuiltinPlaylist.HISTORY -> "lumora://history"
++        builtin?.collectionType != null -> "lumora://auto-playlist/${builtin.collectionType}"
++        targetType == WidgetPlaylistTargetType.LOCAL || builtin != null -> "lumora://local-playlist/$targetId"
++        else -> "lumora://playlist/${targetId.removePrefix("VL")}"
+     }
+ }
+ 
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosRecognitionWidget.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosRecognitionWidget.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosRecognitionWidget.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosRecognitionWidget.kt
+@@ -94,7 +94,7 @@
+                 state = "match",
+                 title = result.title,
+                 artist = result.artist,
+-                openUrl = "metrolist://search?q=${"${result.title} ${result.artist}".encodeURLParameter()}",
++                openUrl = "lumora://search?q=${"${result.title} ${result.artist}".encodeURLParameter()}",
+                 palette = palette(null),
+                 updatedAtMs = now(),
+             )
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosWidgets.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosWidgets.kt
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosWidgets.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/widget/IosWidgets.kt
+@@ -98,10 +98,10 @@
+         }
+     }
+ 
+-    /** Whether [url] is the recognizer widget's link, as opposed to a metrolist://recognize link from anywhere else. */
++    /** Whether [url] is the recognizer widget's link, as opposed to a lumora://recognize link from anywhere else. */
+     fun isRecognizeLink(url: String): Boolean {
+         val token = defaults?.stringForKey(RECOGNIZE_TOKEN_KEY) ?: return false
+-        return url == "metrolist://recognize?token=$token"
++        return url == "lumora://recognize?token=$token"
+     }
+ 
+     internal fun bind(
+@@ -341,7 +341,7 @@
+ 
+ private fun Color.argb(): Long = toArgb().toLong() and 0xFFFFFFFFL
+ 
+-// SideStore registers the app group under the signing team, as group.com.metrolist.MetrolistApp.TEAMID, and only the
++// SideStore registers the app group under the signing team, as group.com.mrlyh666.lumora.music.TEAMID, and only the
+ // embedded provisioning profile names it. WidgetStore in iosApp/MetrolistWidget/WidgetSupport.swift resolves it the same way.
+ private fun resolveAppGroup(): String? {
+     val configured =
+diff --git a/MOCHY_PORT_NOTICE.md b/MOCHY_PORT_NOTICE.md
+new file mode 100644
+--- /dev/null
++++ b/MOCHY_PORT_NOTICE.md
+@@ -0,0 +1,9 @@
++# Lumora Music — independent iOS port
++
++Lumora Music is a modified [Metrolist](https://github.com/MetrolistGroup/Metrolist) checkout, revision `743a0fdbab27db6d5003f37505e2625be7c4d9c2`, adapting the dark palette from [Mochy Music](https://github.com/realidkroo/Mochy-Music) by realidkroo and contributors (revision `22988d9c91ebffb2831db8164d02a35ad44acf73`). Both upstream repositories use GPL-3.0. Original notices, license and credits remain. Mochy itself acknowledges ViviMusic and Metrolist. Lumora is not an official release of or endorsed by upstream.
++
++Changes include iOS-specific appearance defaults, a re-applicable appearance preset, an original Lumora icon, separate bundle/widget/app-group and keychain identities, Lumora link scheme and application identity, and in-app source credits. The original Discord OAuth callback is kept for compatibility; because it is registered to the original provider, its behavior is not validated in the renamed port. The port does not claim the upstream website's associated domain rights. Internal namespaces and the original app's core behavior remain unchanged.
++
++Access only music and services you have permission to use. No new stream extraction, advertising bypass, unauthorized downloading or DRM access was added. Android-only flagship editor, iPod and turntable layouts, bedside layouts, dynamic extension modules and advanced audio effects are not ported. The build uses the existing iOS player, library, and lyric functionality.
++
++Bundle ID: `com.mrlyh666.lumora.music`; widget: `com.mrlyh666.lumora.music.widget`; app group: `group.com.mrlyh666.lumora.music`. A device install still requires valid Apple signing. All build and test results must be verified; this is not an App Store release.
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/MochyAppearance.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/MochyAppearance.kt
+new file mode 100644
+--- /dev/null
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/MochyAppearance.kt
+@@ -0,0 +1,39 @@
++/*
++ * Adapted from Mochy Music by realidkroo and contributors.
++ * https://github.com/realidkroo/Mochy-Music
++ * Original theme: app/src/main/kotlin/com/mochyy/mochymusic/ui/theme/Theme.kt
++ * Original revision: 22988d9c91ebffb2831db8164d02a35ad44acf73
++ * Licensed under GPL-3.0. Modified for the Metrolist iOS port.
++ */
++
++package com.metrolist.shared.ui.theme
++
++import androidx.compose.material3.ColorScheme
++import androidx.compose.ui.graphics.Color
++
++/** Keep monochrome navigation chrome while leaving artwork-based player colors available. */
++internal fun ColorScheme.mochyDarkPalette(): ColorScheme =
++    copy(
++        primary = Color(0xFFE0E0E0),
++        onPrimary = Color.Black,
++        primaryContainer = Color(0xFF333333),
++        onPrimaryContainer = Color.White,
++        secondary = Color(0xFFB0B0B0),
++        onSecondary = Color.Black,
++        secondaryContainer = Color(0xFF2C2C2C),
++        onSecondaryContainer = Color.White,
++        background = Color.Black,
++        onBackground = Color.White,
++        surface = Color.Black,
++        onSurface = Color.White,
++        surfaceVariant = Color(0xFF1A1A1A),
++        onSurfaceVariant = Color.White,
++        surfaceTint = Color.Black,
++        surfaceDim = Color.Black,
++        surfaceBright = Color(0xFF333333),
++        surfaceContainerLowest = Color.Black,
++        surfaceContainerLow = Color(0xFF101010),
++        surfaceContainer = Color(0xFF181818),
++        surfaceContainerHigh = Color(0xFF242424),
++        surfaceContainerHighest = Color(0xFF333333),
++    )
+diff --git a/scripts/generate_lumora_icon.py b/scripts/generate_lumora_icon.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/generate_lumora_icon.py
+@@ -0,0 +1,64 @@
++#!/usr/bin/env python3
++"""Generate Lumora's original icon and transparent mark from mathematical geometry.
++No image inputs, third-party graphics or libraries are required.
++"""
++import math
++import struct
++import zlib
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++
++def chunk(name, data):
++    return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data) & 0xffffffff)
++
++def distance_to_segment(x, y, a, b):
++    ax, ay = a
++    bx, by = b
++    dx, dy = bx-ax, by-ay
++    t = min(1.0, max(0.0, ((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)))
++    return math.hypot(x-(ax+t*dx), y-(ay+t*dy))
++
++def wave_points(offset):
++    # Three short, flowing strokes: a stylized L followed by a luminous sound wave.
++    points = [(0.27+offset, 0.25), (0.27+offset, 0.59)]
++    for i in range(21):
++        t = i/20
++        points.append((0.29+0.47*t+offset, 0.59+0.12*math.sin(math.pi*t)-0.20*t*t))
++    return list(zip(points, points[1:]))
++
++# Original monochrome monogram + violet-cyan gradient in the full-color icon.
++SEGMENTS = wave_points(0)
++def coverage(x,y,size):
++    if not (0.19 < x < 0.84 and 0.16 < y < 0.76):
++        return 0.0
++    d = min(distance_to_segment(x,y,a,b) for a,b in SEGMENTS)
++    return min(1.,max(0.,(0.052-d)*size+0.5))
++
++def write_png(path,size,transparent):
++    channels=4 if transparent else 3
++    data=bytearray()
++    for j in range(size):
++        data.append(0)
++        y=(j+0.5)/size
++        for i in range(size):
++            x=(i+0.5)/size
++            a=coverage(x,y,size)
++            if transparent:
++                data.extend((255,255,255,round(a*255)))
++            else:
++                # Subtle deep blue background; a restrained cyan-to-lilac luminous ribbon.
++                g=max(0, 1-math.hypot(x-0.73,y-0.28))
++                bg=(int(12+13*g),int(15+10*g),int(26+33*g))
++                t=min(1.,max(0.,(x-0.25)/0.52))
++                fg=(int(113+111*t),int(231-41*t),int(242+9*t))
++                data.extend(round(bg[c]*(1-a)+fg[c]*a) for c in range(3))
++    png=b'\x89PNG\r\n\x1a\n'
++    png+=chunk(b'IHDR',struct.pack('>IIBBBBB',size,size,8,6 if transparent else 2,0,0,0))
++    png+=chunk(b'IDAT',zlib.compress(bytes(data),9))
++    png+=chunk(b'IEND',b'')
++    path.parent.mkdir(parents=True,exist_ok=True)
++    path.write_bytes(png)
++    print(path.relative_to(ROOT),len(png))
++write_png(ROOT/'iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png',1024,False)
++write_png(ROOT/'shared/src/commonMain/composeResources/drawable/lumora_logo.png',256,True)
