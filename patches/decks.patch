@@ -1,0 +1,317 @@
+diff --git a/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml b/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
+index 9b2639c..8420e30 100644
+--- a/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
++++ b/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
+@@ -2055,4 +2055,9 @@
+     <string name="remote_api_local_network_denied">如果没有本地网络权限，其他设备将无法访问 Metrolist。请在系统设置中允许此权限以开启此功能。</string>
+     <string name="remote_api_revoke">撤销</string>
+     <string name="remote_api_revoke_message">%1$s 已断开连接且无法再次连接。此操作无法撤销。</string>
++    <string name="lumora_vinyl">黑胶</string>
++    <string name="lumora_wheel">复古转盘</string>
++    <string name="lumora_clock">床头时钟</string>
++    <string name="lumora_classic">标准</string>
++    <string name="lumora_hint">沿转盘滑动快进或快退</string>
+ </resources>
+diff --git a/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml b/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
+index e162130..0ef574c 100644
+--- a/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
++++ b/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
+@@ -1127,4 +1127,9 @@
+     <!-- Raw template tokens are not translated: the same text is inserted into the template. -->
+     <!-- Support diagnostics stay in English so reports are readable across locales. -->
+     <!-- Remote API (HTTP endpoints for scripts, with an optional MCP adapter for AI assistants) -->
++    <string name="lumora_vinyl">黑膠</string>
++    <string name="lumora_wheel">復古轉盤</string>
++    <string name="lumora_clock">床頭時鐘</string>
++    <string name="lumora_classic">標準</string>
++    <string name="lumora_hint">沿轉盤滑動快轉或倒轉</string>
+ </resources>
+diff --git a/shared/src/commonMain/composeResources/values/strings.xml b/shared/src/commonMain/composeResources/values/strings.xml
+index 6c48c22..9b8338a 100644
+--- a/shared/src/commonMain/composeResources/values/strings.xml
++++ b/shared/src/commonMain/composeResources/values/strings.xml
+@@ -6329,4 +6329,9 @@
+     <string name="mochy_appearance_description">Restore the dark monochrome theme, floating navigation, cover art and player style.</string>
+     <string name="mochy_appearance_confirmation">Replace the current appearance settings with the Lumora preset? Your library and accounts will not be changed.</string>
+     <string name="mochy_port_credit">Lumora Music is an independent GPL-3.0 iOS port. Inspired by Mochy Music, by realidkroo and contributors, and built on Metrolist. View the original project.</string>
++    <string name="lumora_vinyl">Vinyl</string>
++    <string name="lumora_wheel">Retro wheel</string>
++    <string name="lumora_clock">Bedside</string>
++    <string name="lumora_classic">Standard</string>
++    <string name="lumora_hint">Rotate to seek</string>
+ </resources>
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+index 1b6aaac..ef6698e 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+@@ -503,6 +503,7 @@ class Settings(
+     var equalizerActiveProfileId by preference(EqualizerActiveProfileIdKey, "")
+     var equalizerEnabled by preference(EqualizerEnabledKey, false)
+     var audioBoostDb by preference(AudioBoostDbKey, 0f)
++    var lumoraDeck by preference(if (mochyAppearanceDefaults) "vinyl" else "classic")
+     var playerType by preference(PlayerType.MODERN)
+     var miniPlayerType by preference(if (mochyAppearanceDefaults) MiniPlayerType.MODERN else MiniPlayerType.EXPRESSIVE)
+     var useRoundedRectPlayButton by preference(false)
+@@ -1299,6 +1300,7 @@ class Settings(
+ 
+     internal fun restoreMochyAppearance() {
+         if (!mochyAppearanceDefaults) return
++        lumoraDeck = "vinyl"
+         materialYouEnabled = defaultValue(this::materialYouEnabled)
+         dynamicTheme = defaultValue(this::dynamicTheme)
+         themeMode = defaultValue(this::themeMode)
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
+new file mode 100644
+index 0000000..ce10cb1
+--- /dev/null
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
+@@ -0,0 +1,191 @@
++// Lumora Music • GPL-3.0
++package com.metrolist.shared.ui.player
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectDragGestures
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.metrolist.shared.generated.resources.*
++import com.metrolist.shared.settings.Settings
++import com.metrolist.shared.ui.components.images.AsyncImage
++import com.metrolist.shared.ui.crash.formatCrashTime
++import com.metrolist.shared.utils.getCurrentTimeMillis
++import com.metrolist.shared.viewmodels.PlayerViewModel
++import kotlinx.coroutines.delay
++import org.jetbrains.compose.resources.stringResource
++import kotlin.math.atan2
++import kotlin.math.PI
++
++private val ice = Color(0xFF82EBFA)
++private val violet = Color(0xFFCCABFF)
++private val ink = Color(0xFF0C1021)
++
++@Composable
++internal fun LumoraDeck(
++    vm: PlayerViewModel,
++    song: PlayerViewModel.SongUiModel?,
++    url: String?,
++    duration: Long,
++    playing: Boolean,
++    active: Boolean,
++    timer: () -> Unit,
++) {
++    val mode = Settings.shared.lumoraDeck
++    val clock = mode == "clock"
++    val wheel = mode == "wheel"
++    val position by vm.currentPosition.collectAsState()
++    var scrub by remember(song?.id, mode, duration) { mutableStateOf<Float?>(null) }
++    val fraction = scrub ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
++    val finish: () -> Unit = {
++        scrub?.let { vm.seekTo(it, duration, song?.id) }
++        scrub = null
++    }
++    val modes = listOf(
++        "vinyl" to stringResource(Res.string.lumora_vinyl),
++        "wheel" to stringResource(Res.string.lumora_wheel),
++        "clock" to stringResource(Res.string.lumora_clock),
++    )
++    BoxWithConstraints(Modifier.fillMaxSize().background(if (clock) Color.Black else ink).safeDrawingPadding()) {
++        val diameter = minOf(maxWidth * 0.8f, (maxHeight * 0.42f).coerceIn(180.dp, 350.dp))
++        Column(
++            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.SpaceEvenly,
++        ) {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
++                    modes.forEach { (key, label) ->
++                        TextButton(onClick = { Settings.shared.lumoraDeck = key }) {
++                            Text(label, color = if (mode == key) ice else Color.LightGray)
++                        }
++                    }
++                }
++                TextButton(onClick = { vm.setFullscreen(false) }) {
++                    Text(stringResource(Res.string.close), color = Color.White)
++                }
++            }
++            if (clock) {
++                var time by remember { mutableStateOf(formatCrashTime(getCurrentTimeMillis(), false)) }
++                LaunchedEffect(active) {
++                    while (active) {
++                        val now = getCurrentTimeMillis()
++                        time = formatCrashTime(now, false)
++                        delay(60000L - now % 60000L)
++                    }
++                }
++                Text(time, color = Color(0xFFADBED5), fontSize = 62.sp, fontWeight = FontWeight.Light)
++            }
++            if (wheel || clock) {
++                AsyncImage(url, Modifier.size(if (clock) 80.dp else 90.dp).clip(RoundedCornerShape(16.dp)))
++            } else {
++                var angle by remember(song?.id) { mutableStateOf(0f) }
++                LaunchedEffect(playing, active, song?.id) {
++                    if (playing && active) {
++                        var last = withFrameMillis { it }
++                        while (true) {
++                            val now = withFrameMillis { it }
++                            angle = (angle + (now - last).coerceIn(0L, 100L) * 0.035f) % 360f
++                            last = now
++                        }
++                    }
++                }
++                Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
++                    Canvas(Modifier.fillMaxSize()) {
++                        val r = size.minDimension / 2
++                        drawCircle(Brush.sweepGradient(listOf(ink, Color(0xFF475977), ink, Color(0xFF393252), ink)))
++                        for (i in 0..29) drawCircle(Color.Black.copy(alpha = 0.45f), r * (0.47f + i * 0.017f), style = Stroke(1.dp.toPx()))
++                        drawCircle(Brush.linearGradient(listOf(ice, violet)), r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
++                    }
++                    AsyncImage(url, Modifier.fillMaxSize(0.46f).graphicsLayer { rotationZ = angle }.clip(CircleShape))
++                    Box(Modifier.size(10.dp).background(ink, CircleShape))
++                }
++            }
++            Column(horizontalAlignment = Alignment.CenterHorizontally) {
++                Text(song?.title.orEmpty(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                Text(song?.artists.orEmpty().joinToString(" · ") { it.name }, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
++            }
++            Column {
++                Slider(value = fraction, onValueChange = { scrub = it }, onValueChangeFinished = finish, enabled = duration > 0)
++                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                    Text(deckTime((fraction * duration).toLong()), color = ice)
++                    Text(deckTime(duration), color = Color.LightGray)
++                }
++            }
++            val liveFraction by rememberUpdatedState(fraction)
++            val ring = if (wheel) Modifier.size(diameter).background(Color(0xFF262D43), CircleShape)
++                .pointerInput(song?.id, duration) {
++                    if (duration > 0) detectDragGestures(
++                        onDragCancel = { scrub = null },
++                        onDragEnd = { finish() },
++                    ) { change, _ ->
++                        val center = Offset(size.width / 2f, size.height / 2f)
++                        val a = change.previousPosition - center
++                        val b = change.position - center
++                        if (b.getDistance() > size.width * 0.19f) {
++                            change.consume()
++                            val rotation = atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)
++                            scrub = ((scrub ?: liveFraction) + rotation / (2f * PI.toFloat())).coerceIn(0f, 1f)
++                        }
++                    }
++                } else Modifier.fillMaxWidth().height(80.dp)
++            Box(ring, contentAlignment = Alignment.Center) {
++                if (wheel) {
++                    TextButton({ vm.toggleShuffle() }, Modifier.align(Alignment.TopCenter)) { Text(stringResource(Res.string.shuffle), color = ice) }
++                    TextButton({ vm.toggleRepeat() }, Modifier.align(Alignment.BottomCenter)) { Text(stringResource(Res.string.repeat), color = ice) }
++                }
++                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
++                    DeckKey("◀◀", stringResource(Res.string.previous)) { vm.previousTrack() }
++                    DeckKey(if (playing) "Ⅱ" else "▶", stringResource(if (playing) Res.string.pause else Res.string.play), true) { vm.togglePlayPause() }
++                    DeckKey("▶▶", stringResource(Res.string.next)) { vm.nextTrack() }
++                }
++            }
++            if (wheel) Text(stringResource(Res.string.lumora_hint), color = Color.LightGray, fontSize = 12.sp)
++            Row {
++                TextButton(onClick = timer) { Text(stringResource(Res.string.sleep_timer), color = violet) }
++                TextButton(onClick = { vm.setFullscreen(false); vm.setLyricsVisible(true) }) {
++                    Text(stringResource(Res.string.lyrics), color = ice)
++                }
++            }
++        }
++    }
++}
++
++private fun deckTime(ms: Long): String {
++    val seconds = ms.coerceAtLeast(0L) / 1000
++    return (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
++}
++
++@Composable
++private fun DeckKey(glyph: String, label: String, primary: Boolean = false, action: () -> Unit) {
++    TextButton(
++        onClick = action,
++        modifier = Modifier.size(if (primary) 66.dp else 56.dp)
++            .background(if (primary) ice else Color.Transparent, CircleShape)
++            .semantics { contentDescription = label },
++        contentPadding = PaddingValues(0.dp),
++    ) { Text(glyph, color = if (primary) ink else Color.White, fontSize = if (primary) 24.sp else 15.sp) }
++}
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
+index 923aa7d..d5603ae 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
+@@ -2120,7 +2120,15 @@ fun PlayerScreen(
+                                 },
+                     ) {
+                         val sharedTransitionScope = this
+-                        if (isFullscreen) {
++                        if (isFullscreen && com.metrolist.shared.settings.defaultMochyAppearance() &&
++                            Settings.shared.lumoraDeck in listOf("vinyl", "wheel", "clock") &&
++                            !shouldPresentMusicVideo && !uiState.isLyricsVisible && !isListenTogetherGuest
++                        ) {
++                            LumoraDeck(
++                                viewModel, currentSong, currentSong?.displayThumbnail, duration, uiState.isPlaying,
++                                isPlayerContentVisible && isScreenVisible, { showSleepTimerDialog = true },
++                            )
++                        } else if (isFullscreen) {
+                             FullscreenPlayerContent(
+                                 canControlPlayback = !isListenTogetherGuest,
+                                 backHandlerEnabled = isPlayerBackHandlerEnabled,
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
+index 3d25d83..d133711 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/screens/AboutScreen.kt
+@@ -375,7 +375,7 @@ private fun AppHeaderCard(
+                 Image(
+                     painter = logo,
+                     contentDescription = stringResource(Res.string.app_name),
+-                    colorFilter = ColorFilter.tint(colorScheme.onPrimaryContainer, BlendMode.SrcIn),
++                    colorFilter = if (defaultMochyAppearance()) null else ColorFilter.tint(colorScheme.onPrimaryContainer, BlendMode.SrcIn),
+                     modifier = Modifier.padding(12.dp),
+                 )
+             }
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
+index 322764a..f285df5 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/AppearanceSettingsRegistration.kt
+@@ -90,6 +90,19 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
+     ) {
+         group("theme", stringResource(Res.string.appearance_theme)) {
+             if (host.platform == SettingsPlatform.IOS) {
++                val decks = listOf(
++                    SettingsChoice("vinyl", stringResource(Res.string.lumora_vinyl)),
++                    SettingsChoice("wheel", stringResource(Res.string.lumora_wheel)),
++                    SettingsChoice("clock", stringResource(Res.string.lumora_clock)),
++                    SettingsChoice("classic", stringResource(Res.string.lumora_classic)),
++                )
++                choice(
++                    id = "lumoraDeck",
++                    title = stringResource(Res.string.menu_fullscreen_player),
++                    valueLabel = decks.firstOrNull { it.id == settings.lumoraDeck }?.label ?: decks.last().label,
++                    choices = decks,
++                    selectedChoiceId = settings.lumoraDeck,
++                ) { settings.lumoraDeck = it }
+                 action(
+                     id = "mochyAppearancePreset",
+                     title = stringResource(Res.string.mochy_appearance_preset),
