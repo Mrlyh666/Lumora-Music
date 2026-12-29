@@ -52,6 +52,102 @@ index 9b8338a..652b24b 100644
 +    <string name="lm_missing">No library configured</string>
 +    <string name="lm_invalid">Use HTTPS without credentials, query or fragment.</string>
  </resources>
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/LumoraCatalog.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/LumoraCatalog.kt
+new file mode 100644
+index 0000000..9bda361
+--- /dev/null
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/LumoraCatalog.kt
+@@ -0,0 +1,90 @@
++package com.metrolist.shared.settings
++
++import com.metrolist.shared.model.ArtistTiny
++import com.metrolist.shared.model.SongItem
++import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
++import io.ktor.client.HttpClient
++import io.ktor.client.request.prepareGet
++import io.ktor.client.statement.bodyAsChannel
++import io.ktor.utils.io.readAvailable
++import io.ktor.http.encodeURLParameter
++import kotlinx.coroutines.withTimeout
++import kotlinx.serialization.json.*
++
++internal object LumoraCatalog {
++    private val client by lazy { HttpClient { followRedirects = false } }
++    private val recent = mutableMapOf<String, JsonObject>()
++    fun cached(id: String) = recent[id]
++    fun prefix(base: String) = "lm5_" + base.hashCode().toUInt().toString(16) + "_"
++
++    suspend fun read(url: String): String = withTimeout(8000L) {
++        require(!PlaybackNetworkStateStore.blocked.value)
++        client.prepareGet(url).execute { response ->
++            require(response.status.value == 200)
++            val input = response.bodyAsChannel()
++            val bytes = ByteArray(1048577)
++            var pos = 0
++            while (pos < bytes.size) {
++                val n = input.readAvailable(bytes, pos, bytes.size - pos)
++                if (n < 0) break
++                pos += n
++            }
++            require(pos in 1..1048576)
++            bytes.decodeToString(0, pos, throwOnInvalidSequence = true)
++        }
++    }
++
++    private fun JsonObject.str(k: String) = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
++
++    suspend fun search(row: LumoraServer, query: String): List<SongItem> {
++        require(row.enabled && row in LumoraLibrary.list())
++        val path = if (row.mono) "/catalog/search/tracks" else "/search"
++        val root = Json.parseToJsonElement(read(row.base + path + "?q=" + query.encodeURLParameter() + "&limit=40")).jsonObject
++        val tracks = root["tracks"] as? JsonArray ?: error("No catalog")
++        return tracks.take(40).mapNotNull { entry ->
++            val t = entry as? JsonObject ?: return@mapNotNull null
++            val remote = t.str("trackId").ifBlank { t.str("id") }
++            val title = t.str("title").trim().take(240)
++            if (!Regex("[A-Za-z0-9_-]{1,100}").matches(remote) || title.isEmpty() || t.str("playable") == "false") return@mapNotNull null
++            val id = prefix(row.base) + remote
++            val artists = ((t["artistNames"] ?: t["artists"]) as? JsonArray)?.take(10)?.mapNotNull {
++                (if (it is JsonObject) it.str("name") else (it as? JsonPrimitive)?.contentOrNull)?.takeIf { name -> name.isNotBlank() }
++            }.orEmpty().ifEmpty { listOf(t.str("artist").ifBlank { row.name }) }
++            if (recent.size >= 300) recent.remove(recent.keys.first())
++            recent[id] = t
++            SongItem(id = id, title = title, thumbnail = null, artists = artists.map { ArtistTiny(null, it.take(128)) },
++                album = null, duration = t.str("duration").toLongOrNull()?.takeIf { it > 0 }?.let { if (it > 10000) it / 1000 else it })
++        }.distinctBy { it.id }
++    }
++
++    // Parse only inert declarations. Never evaluate code, follow script instructions or import credentials.
++    fun importText(text: String): String {
++        require(text.length in 1..1048576)
++        val raw = text.trim().removePrefix("\uFEFF").trim()
++        val rows = LumoraLibrary.list()
++        val extra = if (raw.startsWith("[")) {
++            requireNotNull(LumoraLibrary.decode(raw))
++        } else {
++            val header = raw.take(8192).substringBefore("*/")
++            require(header.startsWith("/*"))
++            fun field(key: String) = header.lineSequence().map { it.trim().trimStart('*').trim() }
++                .firstOrNull { it.startsWith("@$key ") }?.substringAfter(' ')?.trim()?.take(512).orEmpty()
++            val name = field("name").take(48)
++            require(name.isNotBlank())
++            val version = field("version").take(28)
++            val base = field("lumoraBase").trimEnd('/')
++            if (base.isEmpty()) {
++                val s = Settings.shared
++                s.lumoraImports = (listOf("$name $version") + s.lumoraImports.lines()).filter { it.isNotBlank() }.distinct().take(24).joinToString("\n")
++                return "$name · 仅识别信息，缺少兼容曲库配置"
++            }
++            require(LumoraLibrary.valid(base))
++            listOf(LumoraServer(name, base, field("lumoraType") == "monochrome"))
++        }
++        val merged = (rows + extra.map { it.copy(enabled = false) }).distinctBy { it.base }
++        require(merged.size <= 24)
++        LumoraLibrary.save(merged)
++        require(LumoraLibrary.list() == merged)
++        return "新增 ${merged.size - rows.size} 个曲库，请核对地址后启用"
++    }
++}
 diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/LumoraLibrary.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/LumoraLibrary.kt
 new file mode 100644
 index 0000000..d080521
@@ -110,13 +206,15 @@ index 0000000..d080521
 +    }
 +}
 diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
-index ef6698e..5f7bf8e 100644
+index ef6698e..2f4ce6c 100644
 --- a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
 +++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
-@@ -503,6 +503,13 @@ class Settings(
+@@ -503,6 +503,15 @@ class Settings(
      var equalizerActiveProfileId by preference(EqualizerActiveProfileIdKey, "")
      var equalizerEnabled by preference(EqualizerEnabledKey, false)
      var audioBoostDb by preference(AudioBoostDbKey, 0f)
++    var lumoraYouTube by preference(false)
++    var lumoraImports by preference("")
 +    var lumoraServers by preference("")
 +    var lumoraOnlineFirst by preference(false)
 +    var lumoraLossless by preference(true)
@@ -127,6 +225,141 @@ index ef6698e..5f7bf8e 100644
      var lumoraDeck by preference(if (mochyAppearanceDefaults) "vinyl" else "classic")
      var playerType by preference(PlayerType.MODERN)
      var miniPlayerType by preference(if (mochyAppearanceDefaults) MiniPlayerType.MODERN else MiniPlayerType.EXPRESSIVE)
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/LumoraSearch.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/LumoraSearch.kt
+new file mode 100644
+index 0000000..8ca0777
+--- /dev/null
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/LumoraSearch.kt
+@@ -0,0 +1,74 @@
++package com.metrolist.shared.ui.mobile
++
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import com.metrolist.shared.db.MusicDatabase
++import com.metrolist.shared.db.entities.toSongItem
++import com.metrolist.shared.model.SongItem
++import com.metrolist.shared.settings.*
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.flow.first
++
++@Composable
++internal fun LumoraSearch(
++    database: MusicDatabase,
++    bottom: Dp,
++    modifier: Modifier,
++    onSettings: () -> Unit,
++    onPlay: (SongItem, List<SongItem>) -> Unit,
++    onYoutube: (() -> Unit)? = null,
++) {
++    val rows = LumoraLibrary.list().filter { it.enabled }
++    var selected by remember { mutableStateOf(rows.firstOrNull()?.base.orEmpty()) }
++    val active = rows.find { it.base == selected }
++    var query by remember { mutableStateOf("") }
++    var request by remember { mutableStateOf(0) }
++    var results by remember { mutableStateOf(emptyList<SongItem>()) }
++    var status by remember { mutableStateOf("") }
++    LaunchedEffect(request, active, query) {
++        results = emptyList()
++        status = ""
++        if (request == 0 || query.isBlank()) return@LaunchedEffect
++        status = "正在搜索…"
++        try {
++            results = if (active == null) database.dao().searchSongs(query.trim(), 60).first().map { it.toSongItem() }
++                else LumoraCatalog.search(active, query.trim())
++            status = if (results.isEmpty()) "未找到匹配歌曲" else "${results.size} 首 · 点击播放"
++        } catch (e: CancellationException) { throw e }
++        catch (_: Exception) { status = "搜索失败，请检查网络或曲库是否支持搜索" }
++    }
++    LazyColumn(modifier = modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = bottom + 32.dp),
++        verticalArrangement = Arrangement.spacedBy(12.dp)) {
++        item {
++            Text("探索曲库", style = MaterialTheme.typography.headlineMedium)
++            TextButton(onClick = onSettings) { Text("音源管理  ›") }
++            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                FilterChip(selected = active == null, onClick = { selected = ""; request = 0 }, label = { Text("资料库") })
++                for (row in rows) FilterChip(selected = row == active, onClick = { selected = row.base; request = 0 }, label = { Text(row.name) })
++                if (onYoutube != null) OutlinedButton(onClick = onYoutube) { Text("YouTube Music") }
++            }
++            if (rows.isEmpty()) Text("还没有启用在线曲库。可搜索已收藏的歌曲，或在音源管理中导入曲库。", style = MaterialTheme.typography.bodyMedium)
++        }
++        item {
++            OutlinedTextField(value = query, onValueChange = { request = 0; query = it.take(160) },
++                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(active?.name ?: "资料库歌曲") })
++            Button(onClick = { request++ }, enabled = query.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("搜索") }
++            if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.labelLarge)
++        }
++        items(results) { song ->
++            Column(Modifier.fillMaxWidth().clickable { onPlay(song, results) }.padding(vertical = 10.dp)) {
++                Text(song.title, style = MaterialTheme.typography.titleMedium)
++                Text(song.artists.joinToString(" · ") { it.name }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
++            }
++        }
++    }
++}
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
+index 3958eaf..d910cda 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/mobile/MobileApp.kt
+@@ -1153,7 +1153,11 @@ fun MobileApp(
+                             onDispose { entry?.let(detailStates::detach) }
+                         }
+                         when (route) {
+-                            MobileRoute.Home -> {
++                            MobileRoute.Home -> if (!Settings.shared.lumoraYouTube) {
++                                LumoraSearch(database, playerContentPadding, Modifier.fillMaxSize().padding(routePadding),
++                                        onSettings = { open(MobileRoute.Settings(SettingsPageId.PLAYER)) },
++                                        onPlay = { song, tracks -> playbackController.play(song, tracks, true) })
++                            } else {
+                                 val text = homeContentText()
+                                 var isRefreshing by remember { mutableStateOf(false) }
+                                 val resourceEnvironment by rememberUpdatedState(rememberResourceEnvironment())
+@@ -1320,6 +1324,13 @@ fun MobileApp(
+                             }
+ 
+                             MobileRoute.Search -> {
++                                var youtubeTab by remember { mutableStateOf(false) }
++                                if (!youtubeTab || !Settings.shared.lumoraYouTube) {
++                                    LumoraSearch(database, playerContentPadding, Modifier.fillMaxSize().padding(routePadding),
++                                        onSettings = { open(MobileRoute.Settings(SettingsPageId.PLAYER)) },
++                                        onPlay = { song, tracks -> playbackController.play(song, tracks, true) },
++                                        onYoutube = if (Settings.shared.lumoraYouTube) ({ youtubeTab = true }) else null)
++                                } else {
+                                 val searchFocusRequester = remember { FocusRequester() }
+                                 LaunchedEffect(searchViewModel) { searchViewModel.refreshSearchHistory() }
+                                 DisposableEffect(searchViewModel) { onDispose { searchViewModel.cancelMusicLink() } }
+@@ -1388,6 +1399,7 @@ fun MobileApp(
+                                         }
+                                     },
+                                     onBack = {
++                                        youtubeTab = false
+                                         cancelVideoLookup()
+                                         searchViewModel.resetSearch()
+                                     },
+@@ -1429,6 +1441,7 @@ fun MobileApp(
+                                     modifier = Modifier.fillMaxSize().padding(routePadding),
+                                 )
+                             }
++                            }
+ 
+                             MobileRoute.Library -> {
+                                 MobileLibrary(
+@@ -1574,6 +1587,7 @@ fun MobileApp(
+                                 SharedSettingsScreen(
+                                     SharedSettingsHost(
+                                         platform = SettingsPlatform.IOS,
++                                        lumoraPick = lyricsFilePicker,
+                                         homeSections = settingsHomeSections(loadedHomeState),
+                                         onHomeSectionVisibilityChanged = Settings.shared::toggleHomeSectionVisibility,
+                                         bottomContentPadding = playerContentPadding,
 diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
 index ce10cb1..feefda6 100644
 --- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
@@ -166,15 +399,16 @@ index d5603ae..f777a51 100644
                              )
                          } else if (isFullscreen) {
 diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
-index a5d3e2f..2b97150 100644
+index a5d3e2f..a32491a 100644
 --- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
 +++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
-@@ -11,6 +11,12 @@
+@@ -11,6 +11,13 @@
  
  package com.metrolist.shared.ui.settings
  
 +import com.metrolist.shared.settings.LumoraLibrary
 +import com.metrolist.shared.settings.LumoraServer
++import com.metrolist.shared.settings.LumoraCatalog
 +import io.ktor.http.Url
 +import kotlinx.coroutines.launch
 +import kotlinx.serialization.encodeToString
@@ -182,7 +416,7 @@ index a5d3e2f..2b97150 100644
  import androidx.compose.material3.ExperimentalMaterial3Api
  import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
  import androidx.compose.runtime.Composable
-@@ -76,6 +82,73 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
+@@ -76,6 +83,93 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
          icon = MetrolistIcons.Outlined.PlayArrow,
          tone = SettingsTone.ROSE,
      ) {
@@ -196,9 +430,29 @@ index a5d3e2f..2b97150 100644
 +            val duplicate = tr("地址已存在", "Duplicate address")
 +            val note = tr("仅添加可信授权服务。启用后会发送歌曲 ID，匹配时还会发送歌名和歌手。", "Use trusted libraries only. Requests send song IDs and may include title and artist.")
 +            group("lumoraSources", tr("音源管理", "Source manager"), description = note) {
++                switch("lumoraYouTube", "YouTube Music", description = tr("允许首页推荐、独立搜索和播放回退。默认关闭。", "Allow recommendations, search and playback fallback."), checked = settings.lumoraYouTube) { settings.lumoraYouTube = it }
++                var message by remember { mutableStateOf("") }
++                val help = tr("读取 LX 脚本信息、兼容声明或 JSON 列表。不会运行 JS。", "Reads LX headers, compatible declarations or JSON. No JS execution.")
++                val pick = host.lumoraPick?.invoke { bytes ->
++                    message = runCatching {
++                        require(bytes != null && bytes.size <= 1048576)
++                        LumoraCatalog.importText(bytes.decodeToString(throwOnInvalidSequence = true))
++                    }.getOrElse { "文件无效或超过 1 MiB" }
++                }
++                action("lmLocalImport", tr("从文件导入 JS / JSON", "Import JS / JSON file"), description = help, enabled = pick != null) { pick?.invoke() }
++                text("lmRemoteImport", tr("从链接导入 JS / JSON", "Import JS / JSON URL"), description = message.ifBlank { help },
++                    value = "", placeholder = "https://", textError = { if (LumoraLibrary.valid(it.trim())) null else invalid }) { raw ->
++                    message = "…"
++                    probeScope.launch {
++                        message = try { LumoraCatalog.importText(LumoraCatalog.read(raw.trim())) }
++                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
++                        catch (_: Exception) { "导入失败，请检查 HTTPS 直链、文件格式和大小" }
++                    }
++                }
++                if (settings.lumoraImports.isNotBlank()) action("lmScriptLog", tr("仅识别信息 · 点击清空", "Metadata only · clear"), description = settings.lumoraImports, confirmationMessage = "清空记录？") { settings.lumoraImports = "" }
 +                switch("lumoraOnlineFirst", tr("优先使用 YouTube Music", "Prefer YouTube Music"),
 +                    description = tr("关闭时先尝试已启用的服务器，再使用 YouTube Music。", "When off, enabled servers precede YouTube Music."),
-+                    checked = settings.lumoraOnlineFirst) { settings.lumoraOnlineFirst = it }
++                    enabled = settings.lumoraYouTube, checked = settings.lumoraOnlineFirst) { settings.lumoraOnlineFirst = it }
 +                switch("lumoraFallback", stringResource(Res.string.lm_fallback), checked = settings.lumoraFallback) { settings.lumoraFallback = it }
 +                switch("lumoraLossless", tr("同一录音优先无损", "Prefer lossless matches"), checked = settings.lumoraLossless) { settings.lumoraLossless = it }
 +                switch("lumoraFiles", stringResource(Res.string.lm_files), description = stringResource(Res.string.lm_path), checked = settings.lumoraFiles) { settings.lumoraFiles = it }
@@ -256,8 +510,68 @@ index a5d3e2f..2b97150 100644
          group("cast", stringResource(Res.string.settings_cast_title)) {
              switch(
                  id = "castEnabled",
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/SettingsRegistrySchema.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/SettingsRegistrySchema.kt
+index 1a8c140..46187e7 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/SettingsRegistrySchema.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/SettingsRegistrySchema.kt
+@@ -157,6 +157,7 @@ data class SharedSettingsHost(
+     // Pages that support a pull-to-refresh gesture; the callback runs that page's refresh action.
+     val refreshablePages: Set<SettingsPageId> = emptySet(),
+     val onPageRefresh: (SettingsPageId) -> Unit = {},
++    val lumoraPick: (@Composable (callback: (ByteArray?) -> Unit) -> () -> Unit)? = null,
+     val rememberMetroEqProfilePicker: (@Composable (onPicked: (fileName: String, content: String) -> Unit) -> () -> Unit)? = null,
+ )
+ 
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/HomeViewModel.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/HomeViewModel.kt
+index 05dea9d..a20c899 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/HomeViewModel.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/HomeViewModel.kt
+@@ -739,6 +739,7 @@ class HomeViewModel(
+         primaryPageOverride: HomePageData? = null,
+         retryAttempt: Int = 0,
+     ) {
++        if (!Settings.shared.lumoraYouTube) { onComplete(); return }
+         val isFiltered = isFilteredHome(params, browseId)
+         val hadIncompleteAllContent = allContentReloadRequired || cachedAllContent?.isAllContentPending == true
+         if (!isFiltered) allContentReloadRequired = true
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/SearchViewModel.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/SearchViewModel.kt
+index f46b89c..b213154 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/SearchViewModel.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/SearchViewModel.kt
+@@ -113,6 +113,7 @@ class SearchViewModel(
+     }
+ 
+     fun onQueryChange(newQuery: String) {
++        if (!Settings.shared.lumoraYouTube) return
+         searchJob?.cancel()
+         filterJob?.cancel()
+         cancelLoadMore()
+@@ -150,6 +151,7 @@ class SearchViewModel(
+     }
+ 
+     fun searchQuery(newQuery: String) {
++        if (!Settings.shared.lumoraYouTube) return
+         if (newQuery.isNotBlank()) {
+             submitQuery(newQuery)
+         } else if (newQuery.isEmpty()) {
+@@ -180,6 +182,7 @@ class SearchViewModel(
+     }
+ 
+     fun search(recordSearchHistory: Boolean = false) {
++        if (!Settings.shared.lumoraYouTube) return
+         val currentQuery = _uiState.value.query
+         if (currentQuery.isEmpty()) return
+         parseExternalMusicLink(currentQuery)?.let { link ->
+@@ -303,6 +306,7 @@ class SearchViewModel(
+     }
+ 
+     fun searchFiltered(filter: SearchFilter) {
++        if (!Settings.shared.lumoraYouTube) return
+         val currentQuery = _uiState.value.query
+         if (currentQuery.isEmpty()) return
+         parseExternalMusicLink(currentQuery)?.let { link ->
 diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
-index 16e91da..3ac2a22 100644
+index 16e91da..77d20b5 100644
 --- a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
 +++ b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
 @@ -1893,8 +1893,23 @@ internal class IosPlaybackController(
@@ -284,6 +598,15 @@ index 16e91da..3ac2a22 100644
                      handleTerminalPlaybackFailure(pending?.startPlaying ?: player.failedPlaybackWanted)
                  }
              }
+@@ -1955,7 +1970,7 @@ internal class IosPlaybackController(
+     }
+ 
+     // Podcast episodes and local files have no YouTube radio, so they stay a finite single-item queue.
+-    private val SongItem.startsRadio: Boolean get() = !isPodcast && !isLocal && !id.startsWith("local_")
++    private val SongItem.startsRadio: Boolean get() = Settings.shared.lumoraYouTube && !id.startsWith("lm5_") && !isPodcast && !isLocal && !id.startsWith("local_")
+ 
+     private fun play(
+         song: SongItem,
 @@ -3121,6 +3136,7 @@ internal class IosPlaybackController(
          shuffle: Boolean = false,
          backward: Boolean = false,
@@ -351,12 +674,20 @@ index 16e91da..3ac2a22 100644
          val excludedProfiles = audioRecovery.excludedProfiles(song.id)
          if (!skipCachedAudio && !refresh && excludedProfiles.isEmpty()) {
              try {
+@@ -3517,6 +3548,7 @@ internal class IosPlaybackController(
+                 Logger.w("IosPlaybackController", "Cached audio lookup failed id=${song.id} type=${error::class.simpleName}")
+             }
+         }
++        check(Settings.shared.lumoraYouTube && !song.id.startsWith("lm5_")) { "没有可用的播放来源，请在音源管理中启用曲库" }
+         val quality = playbackAudioQuality()
+         return resolveIosAudioResource(
+             quality,
 diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt
 new file mode 100644
-index 0000000..aa8b47d
+index 0000000..d2f76c8
 --- /dev/null
 +++ b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,136 @@
 +@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 +
 +package com.metrolist.shared.playback
@@ -365,6 +696,7 @@ index 0000000..aa8b47d
 +import com.metrolist.shared.model.isPodcast
 +import com.metrolist.shared.settings.Settings
 +import com.metrolist.shared.settings.LumoraLibrary
++import com.metrolist.shared.settings.LumoraCatalog
 +import kotlinx.serialization.json.JsonObject
 +import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 +import com.metrolist.shared.youtube.playback.PlaybackResource
@@ -393,9 +725,14 @@ index 0000000..aa8b47d
 +
 +    fun order(song: SongItem): List<String> {
 +        val s = Settings.shared
-+        if (song.isLocal || song.isUploaded || song.isPodcast || !safeId.matches(song.id)) return listOf("Y")
-+        val sources = LumoraLibrary.list().filter { it.enabled }.map { it.base }.toMutableList()
-+        sources.add(if (s.lumoraOnlineFirst) 0 else sources.size, "Y")
++        if (song.isLocal || song.isUploaded || song.isPodcast || !safeId.matches(song.id))
++            return listOf("Y") // cache lookup is permitted; remote playback is guarded separately
++        val rows = LumoraLibrary.list().filter { it.enabled }
++        val sources = rows.sortedByDescending { song.id.startsWith(LumoraCatalog.prefix(it.base)) }.map { it.base }.toMutableList()
++        if (!song.id.startsWith("lm5_")) {
++            if (s.lumoraYouTube) sources.add(if (s.lumoraOnlineFirst) 0 else sources.size, "Y")
++            else sources.add("Y") // cached files only
++        }
 +        if (s.lumoraFiles) sources.add(0, "F")
 +        return sources
 +    }
@@ -463,10 +800,15 @@ index 0000000..aa8b47d
 +        val base = row.base
 +        val origin = Url(base)
 +        val provider = if (row.mono) "monochrome" else "custom"
-+        val direct = readJson("$base/$provider/${song.id}.json")?.takeIf {
-+            it["id"]?.jsonPrimitive?.content == song.id && it["provider"]?.jsonPrimitive?.content == provider
++        val prefix = LumoraCatalog.prefix(base)
++        val own = song.id.startsWith(prefix)
++        val external = song.id.startsWith("lm5_") && !own
++        val id = song.id.removePrefix(prefix)
++        val fromSearch = if (own) LumoraCatalog.cached(song.id)?.takeIf { it["url"] != null } else null
++        val direct = fromSearch ?: if (external) null else readJson("$base/$provider/$id.json")?.takeIf {
++            it["id"]?.jsonPrimitive?.content == id && it["provider"]?.jsonPrimitive?.content == provider
 +        }
-+        val data = direct ?: (if (row.mono) MonochromeAdapter.match(base, song) { readJson(it) } else null) ?: return null
++        val data = direct ?: MonochromeAdapter.match(base, song, row.mono) { readJson(it) } ?: return null
 +        val url = data["url"]?.jsonPrimitive?.content ?: return null
 +        if (!url.startsWith("https://") || url.substringBefore('?').contains('@')) return null
 +        val media = Url(url)
@@ -484,10 +826,10 @@ index 0000000..aa8b47d
 +}
 diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/MonochromeAdapter.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/MonochromeAdapter.kt
 new file mode 100644
-index 0000000..296a229
+index 0000000..bbc4c84
 --- /dev/null
 +++ b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/MonochromeAdapter.kt
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,36 @@
 +package com.metrolist.shared.playback
 +
 +import com.metrolist.shared.model.SongItem
@@ -500,15 +842,17 @@ index 0000000..296a229
 +    private fun clean(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 +    private fun JsonObject.field(k: String) = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
 +
-+    suspend fun match(base: String, song: SongItem, get: suspend (String) -> JsonObject?): JsonObject? {
++    suspend fun match(base: String, song: SongItem, mono: Boolean, get: suspend (String) -> JsonObject?): JsonObject? {
 +        val artist = song.artists.firstOrNull()?.name ?: return null
 +        if (clean(artist).isBlank() || clean(song.title).isBlank()) return null
 +        val q = "$artist ${song.title}".encodeURLParameter()
-+        val tracks = get("$base/catalog/search/tracks?q=$q&limit=12")?.get("tracks") as? JsonArray ?: return null
++        val path = if (mono) "/catalog/search/tracks" else "/search"
++        val provider = if (mono) "monochrome" else "custom"
++        val tracks = get("$base$path?q=$q&limit=12")?.get("tracks") as? JsonArray ?: return null
 +        val best = tracks.take(12).mapNotNull { item ->
 +            val t = item as? JsonObject ?: return@mapNotNull null
 +            if (t.field("playable") == "false" || clean(t.field("title")) != clean(song.title)) return@mapNotNull null
-+            val names = (t["artistNames"] ?: t["artists"]) as? JsonArray
++            val names = ((t["artistNames"] ?: t["artists"]) as? JsonArray) ?: JsonArray(listOf(JsonPrimitive(t.field("artist"))))
 +            if (names?.any { clean(if (it is JsonObject) it.field("name") else (it as? JsonPrimitive)?.content.orEmpty()) == clean(artist) } != true) return@mapNotNull null
 +            val length = t.field("duration").toLongOrNull()?.takeIf { it > 0 }?.let { if (it > 10000) it / 1000 else it }
 +            val delta = if (length != null && song.duration != null) kotlin.math.abs(length - (song.duration ?: 0L)) else 4L
@@ -519,6 +863,6 @@ index 0000000..296a229
 +        if (best.field("url").isNotBlank()) return best
 +        val id = best.field("trackId").ifBlank { best.field("id") }
 +        if (!Regex("[A-Za-z0-9_-]{1,128}").matches(id)) return null
-+        return get("$base/monochrome/$id.json")?.takeIf { it.field("id") == id && it.field("provider") == "monochrome" }
++        return get("$base/$provider/$id.json")?.takeIf { it.field("id") == id && it.field("provider") == provider }
 +    }
 +}
