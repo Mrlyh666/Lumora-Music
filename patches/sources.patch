@@ -1,0 +1,390 @@
+diff --git a/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml b/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
+index 8420e30..ec91a41 100644
+--- a/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
++++ b/shared/src/commonMain/composeResources/values-zh-rCN/strings.xml
+@@ -2060,4 +2060,13 @@
+     <string name="lumora_clock">床头时钟</string>
+     <string name="lumora_classic">标准</string>
+     <string name="lumora_hint">沿转盘滑动快进或快退</string>
++    <string name="lm_sources">播放音源</string>
++    <string name="lm_order">音源优先级</string>
++    <string name="lm_fallback">失败时自动切换备用音源</string>
++    <string name="lm_files">优先播放本地文件</string>
++    <string name="lm_path">文件 → Lumora Music → Lumora，文件名为歌曲 ID 加 .flac、.m4a、.mp3、.aac 或 .wav</string>
++    <string name="lm_endpoint">授权曲库地址</string>
++    <string name="lm_explain">需兼容的 HTTPS 曲库，启用后会向该地址发送歌曲 ID。留空跳过，请勿填写账号或密钥。</string>
++    <string name="lm_missing">未配置曲库</string>
++    <string name="lm_invalid">请使用不含凭据、查询参数或片段的 HTTPS 地址。</string>
+ </resources>
+diff --git a/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml b/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
+index 0ef574c..a0c98cc 100644
+--- a/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
++++ b/shared/src/commonMain/composeResources/values-zh-rTW/strings.xml
+@@ -1132,4 +1132,13 @@
+     <string name="lumora_clock">床頭時鐘</string>
+     <string name="lumora_classic">標準</string>
+     <string name="lumora_hint">沿轉盤滑動快轉或倒轉</string>
++    <string name="lm_sources">播放音源</string>
++    <string name="lm_order">音源優先順序</string>
++    <string name="lm_fallback">失敗時自動切換備用音源</string>
++    <string name="lm_files">優先播放本機檔案</string>
++    <string name="lm_path">檔案 → Lumora Music → Lumora，以歌曲 ID 加副檔名命名</string>
++    <string name="lm_endpoint">授權曲庫網址</string>
++    <string name="lm_explain">需相容的 HTTPS 曲庫，啟用後會傳送歌曲 ID。留空略過，請勿填寫密碼。</string>
++    <string name="lm_missing">未設定曲庫</string>
++    <string name="lm_invalid">請使用不含憑證、查詢參數或片段的 HTTPS 網址。</string>
+ </resources>
+diff --git a/shared/src/commonMain/composeResources/values/strings.xml b/shared/src/commonMain/composeResources/values/strings.xml
+index 9b8338a..652b24b 100644
+--- a/shared/src/commonMain/composeResources/values/strings.xml
++++ b/shared/src/commonMain/composeResources/values/strings.xml
+@@ -6334,4 +6334,13 @@
+     <string name="lumora_clock">Bedside</string>
+     <string name="lumora_classic">Standard</string>
+     <string name="lumora_hint">Rotate to seek</string>
++    <string name="lm_sources">Playback sources</string>
++    <string name="lm_order">Priority</string>
++    <string name="lm_fallback">Try the next available source</string>
++    <string name="lm_files">My files first</string>
++    <string name="lm_path">Files → Lumora Music → Lumora → track ID.flac, .m4a, .mp3, .aac or .wav</string>
++    <string name="lm_endpoint">Authorized library URL</string>
++    <string name="lm_explain">Requires a compatible HTTPS library. When enabled it receives track IDs. Leave blank to skip. Do not enter credentials.</string>
++    <string name="lm_missing">No library configured</string>
++    <string name="lm_invalid">Use HTTPS without credentials, query or fragment.</string>
+ </resources>
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+index ef6698e..09927ba 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt
+@@ -503,6 +503,13 @@ class Settings(
+     var equalizerActiveProfileId by preference(EqualizerActiveProfileIdKey, "")
+     var equalizerEnabled by preference(EqualizerEnabledKey, false)
+     var audioBoostDb by preference(AudioBoostDbKey, 0f)
++    var lumoraOrder by preference("MJY")
++    var lumoraFallback by preference(true)
++    var lumoraFiles by preference(false)
++    var lumoraMono by preference("")
++    var lumoraJio by preference("")
++    var lumoraMonoOn by preference(false)
++    var lumoraJioOn by preference(false)
+     var lumoraDeck by preference(if (mochyAppearanceDefaults) "vinyl" else "classic")
+     var playerType by preference(PlayerType.MODERN)
+     var miniPlayerType by preference(if (mochyAppearanceDefaults) MiniPlayerType.MODERN else MiniPlayerType.EXPRESSIVE)
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
+index ce10cb1..feefda6 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/LumoraDeck.kt
+@@ -51,6 +51,7 @@ internal fun LumoraDeck(
+     url: String?,
+     duration: Long,
+     playing: Boolean,
++    sourceName: String?,
+     active: Boolean,
+     timer: () -> Unit,
+ ) {
+@@ -125,6 +126,7 @@ internal fun LumoraDeck(
+                 }
+             }
+             Column(horizontalAlignment = Alignment.CenterHorizontally) {
++                sourceName?.let { Text(it, color = ice, fontSize = 12.sp) }
+                 Text(song?.title.orEmpty(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                 Text(song?.artists.orEmpty().joinToString(" · ") { it.name }, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+             }
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
+index d5603ae..dddf2f0 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/player/PlayerScreen.kt
+@@ -2126,6 +2126,13 @@ fun PlayerScreen(
+                         ) {
+                             LumoraDeck(
+                                 viewModel, currentSong, currentSong?.displayThumbnail, duration, uiState.isPlaying,
++                                playbackResource?.takeIf { it.videoId == currentSong?.id }?.let {
++                                    when {
++                                        it.profileId == "lumora-library" -> it.clientName
++                                        it.clientName == "local" -> "Cache"
++                                        else -> "YouTube Music"
++                                    }
++                                },
+                                 isPlayerContentVisible && isScreenVisible, { showSleepTimerDialog = true },
+                             )
+                         } else if (isFullscreen) {
+diff --git a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
+index a5d3e2f..0a7230b 100644
+--- a/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
++++ b/shared/src/commonMain/kotlin/com/metrolist/shared/ui/settings/PlaybackSettingsRegistration.kt
+@@ -76,6 +76,47 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
+         icon = MetrolistIcons.Outlined.PlayArrow,
+         tone = SettingsTone.ROSE,
+     ) {
++        if (host.platform == SettingsPlatform.IOS) {
++            group("lumoraSources", stringResource(Res.string.lm_sources)) {
++                val names = mapOf('M' to "Monochrome", 'J' to "JioSaavn", 'Y' to "YouTube Music")
++                val orders = listOf("MJY", "MYJ", "JMY", "JYM", "YMJ", "YJM").map { code ->
++                    SettingsChoice(code, code.toList().joinToString(" → ") { names.getValue(it) })
++                }
++                choice(
++                    id = "lumoraOrder", title = stringResource(Res.string.lm_order),
++                    valueLabel = orders.firstOrNull { it.id == settings.lumoraOrder }?.label,
++                    choices = orders, selectedChoiceId = settings.lumoraOrder,
++                ) { settings.lumoraOrder = it }
++                switch("lumoraFallback", stringResource(Res.string.lm_fallback), checked = settings.lumoraFallback) {
++                    settings.lumoraFallback = it
++                }
++                switch("lumoraFiles", stringResource(Res.string.lm_files), description = stringResource(Res.string.lm_path), checked = settings.lumoraFiles) {
++                    settings.lumoraFiles = it
++                }
++                val invalid = stringResource(Res.string.lm_invalid)
++                for (mono in listOf(true, false)) {
++                    val name = if (mono) "Monochrome" else "JioSaavn"
++                    val key = if (mono) "lumoraMono" else "lumoraJio"
++                    val base = if (mono) settings.lumoraMono else settings.lumoraJio
++                    text(
++                        id = key, title = name + " · " + stringResource(Res.string.lm_endpoint),
++                        description = stringResource(Res.string.lm_explain), value = base,
++                        textError = { raw ->
++                            val v = raw.trim()
++                            if (v.isEmpty() || (v.startsWith("https://") && v.length > 8 && v.none { it in "@?#" || it.isWhitespace() })) null else invalid
++                        },
++                    ) {
++                        if (mono) { settings.lumoraMono = it.trim(); settings.lumoraMonoOn = false }
++                        else { settings.lumoraJio = it.trim(); settings.lumoraJioOn = false }
++                    }
++                    switch(
++                        id = key + "On", title = name, enabled = base.isNotBlank(),
++                        description = if (base.isBlank()) stringResource(Res.string.lm_missing) else stringResource(Res.string.lm_explain),
++                        checked = if (mono) settings.lumoraMonoOn else settings.lumoraJioOn,
++                    ) { if (mono) settings.lumoraMonoOn = it else settings.lumoraJioOn = it }
++                }
++            }
++        }
+         group("cast", stringResource(Res.string.settings_cast_title)) {
+             switch(
+                 id = "castEnabled",
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
+index 16e91da..0feca92 100644
+--- a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/IosPlaybackController.kt
+@@ -1893,8 +1893,23 @@ internal class IosPlaybackController(
+                         pending?.index ?: player.currentMediaItemIndex.value,
+                         pending?.startPositionMs ?: player.currentPositionMs(),
+                         startPlaying = pending?.startPlaying ?: failure.startPlaying,
++                        remainingSources = listOf("Y") + LumoraSources.remaining(song, failure.resource),
+                     )
+                 } else {
++                    val failed = player.currentPlaybackResource.value
++                    if (song != null && failed != null && !guestLocked && isLocalPlaybackOwner()) {
++                        val rest = LumoraSources.remaining(song, failed)
++                        if (rest.isNotEmpty()) {
++                            requestPlayback(
++                                song, pending?.queue ?: player.songQueue.value,
++                                pending?.index ?: player.currentMediaItemIndex.value,
++                                pending?.startPositionMs ?: player.currentPositionMs(),
++                                startPlaying = pending?.startPlaying ?: player.failedPlaybackWanted,
++                                remainingSources = rest,
++                            )
++                            return@collect
++                        }
++                    }
+                     handleTerminalPlaybackFailure(pending?.startPlaying ?: player.failedPlaybackWanted)
+                 }
+             }
+@@ -3121,6 +3136,7 @@ internal class IosPlaybackController(
+         shuffle: Boolean = false,
+         backward: Boolean = false,
+         deviceQueue: MusicQueueSnapshot? = null,
++        remainingSources: List<String>? = null,
+         shouldCommit: () -> Boolean = { true },
+     ): SongItem? {
+         if (!shouldCommit() || !deviceAudioOutputEnabled) return null
+@@ -3216,7 +3232,7 @@ internal class IosPlaybackController(
+                     } else {
+                         failedResource
+                             ?.takeUnless {
+-                                it === failedCaptureResource && player.audioCaptureFailure?.shouldExcludeProfile != true
++                                it.profileId == "lumora-library" || (it === failedCaptureResource && player.audioCaptureFailure?.shouldExcludeProfile != true)
+                             }?.let { failed ->
+                                 val captureFailure = player.audioCaptureFailure?.takeIf { it.resource === failed }
+                                 if (captureFailure != null) {
+@@ -3235,7 +3251,7 @@ internal class IosPlaybackController(
+                                 }
+                             }
+                     }
+-                    var resource = resolveAudioResource(song, skipCachedAudio = failedCachedVideoId == song.id, refresh = refreshFailedUrl)
++                    var resource = resolveAudioResource(song, skipCachedAudio = failedCachedVideoId == song.id, refresh = refreshFailedUrl, candidates = remainingSources ?: LumoraSources.order(song))
+                     currentCoroutineContext().ensureActive()
+                     if (generation != requestGeneration || !shouldCommit() || !deviceAudioOutputEnabled) return@launch
+                     if (song.isPodcast && song.duration == null && pendingPlayback.value?.startPositionMs == resumePosition &&
+@@ -3255,14 +3271,24 @@ internal class IosPlaybackController(
+                     var pending = pendingPlayback.value?.takeIf { it.generation == generation } ?: return@launch
+                     player.play(song, resource, startPlaying = pending.startPlaying, startPositionMs = pending.startPositionMs)
+                     while (player.loadError.value != null) {
+-                        val failure = player.audioCaptureFailure?.takeIf { it.resource === resource } ?: break
+-                        if (!audioRecovery.retry(failure)) break
++                        val failure = player.audioCaptureFailure?.takeIf { it.resource === resource }
++                        if (failure == null || !audioRecovery.retry(failure)) {
++                            val rest = LumoraSources.remaining(song, resource)
++                            if (rest.isEmpty()) break
++                            resource = resolveAudioResource(song, candidates = rest)
++                            currentCoroutineContext().ensureActive()
++                            if (generation != requestGeneration || !shouldCommit() || !deviceAudioOutputEnabled) return@launch
++                            pending = pendingPlayback.value?.takeIf { it.generation == generation } ?: return@launch
++                            player.play(song, resource, startPlaying = pending.startPlaying, startPositionMs = pending.startPositionMs)
++                            continue
++                        }
+                         if (failure.shouldExcludeProfile) reportAudioCaptureFailure(failure)
+                         resource =
+                             resolveAudioResource(
+                                 song,
+                                 skipCachedAudio = true,
+                                 refresh = PlaybackRecoveryPolicy.requiresFreshUrl(failure.category),
++                                candidates = listOf("Y") + LumoraSources.remaining(song, resource),
+                             )
+                         currentCoroutineContext().ensureActive()
+                         if (generation != requestGeneration || !shouldCommit() || !deviceAudioOutputEnabled) return@launch
+@@ -3505,7 +3531,12 @@ internal class IosPlaybackController(
+         song: SongItem,
+         skipCachedAudio: Boolean = false,
+         refresh: Boolean = false,
+-    ): PlaybackResource {
++        candidates: List<String> = LumoraSources.order(song),
++    ): PlaybackResource = LumoraSources.choose(song, candidates) {
++        resolveOriginalAudio(song, skipCachedAudio, refresh)
++    }
++
++    private suspend fun resolveOriginalAudio(song: SongItem, skipCachedAudio: Boolean, refresh: Boolean): PlaybackResource {
+         val excludedProfiles = audioRecovery.excludedProfiles(song.id)
+         if (!skipCachedAudio && !refresh && excludedProfiles.isEmpty()) {
+             try {
+diff --git a/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt
+new file mode 100644
+index 0000000..a852073
+--- /dev/null
++++ b/shared/src/iosMain/kotlin/com/metrolist/shared/playback/LumoraSources.kt
+@@ -0,0 +1,127 @@
++@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
++
++package com.metrolist.shared.playback
++
++import com.metrolist.shared.model.SongItem
++import com.metrolist.shared.model.isPodcast
++import com.metrolist.shared.settings.Settings
++import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
++import com.metrolist.shared.youtube.playback.PlaybackResource
++import io.ktor.client.HttpClient
++import io.ktor.client.engine.darwin.Darwin
++import io.ktor.client.request.prepareGet
++import io.ktor.client.statement.bodyAsChannel
++import io.ktor.http.Url
++import io.ktor.utils.io.readAvailable
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.withTimeoutOrNull
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import platform.Foundation.NSDocumentDirectory
++import platform.Foundation.NSFileManager
++import platform.Foundation.NSSearchPathForDirectoriesInDomains
++import platform.Foundation.NSURL
++import platform.Foundation.NSUserDomainMask
++
++// Only user-configured, authorized libraries. No cookies or credentials forwarded.
++internal object LumoraSources {
++    private val http by lazy { HttpClient(Darwin) { followRedirects = false } }
++    private val safeId = Regex("[A-Za-z0-9_-]{1,128}")
++    private val types = mapOf("flac" to "audio/flac", "m4a" to "audio/mp4", "mp3" to "audio/mpeg", "aac" to "audio/aac", "wav" to "audio/wav")
++
++    fun order(song: SongItem): List<String> {
++        val s = Settings.shared
++        if (song.isLocal || song.isUploaded || song.isPodcast || !safeId.matches(song.id)) return listOf("Y")
++        val sources = s.lumoraOrder.filter { it in "MJY" }.toList().distinct().map { it.toString() }.toMutableList()
++        if ("Y" !in sources) sources.add("Y")
++        if (s.lumoraFiles) sources.add(0, "F")
++        return sources.filter {
++            when (it) {
++                "M" -> s.lumoraMonoOn && s.lumoraMono.isNotBlank()
++                "J" -> s.lumoraJioOn && s.lumoraJio.isNotBlank()
++                else -> true
++            }
++        }
++    }
++
++    fun key(resource: PlaybackResource): String = when (resource.clientName) {
++        "Lumora Files" -> "F"
++        "Monochrome" -> "M"
++        "JioSaavn" -> "J"
++        else -> "Y"
++    }
++
++    fun remaining(song: SongItem, failed: PlaybackResource): List<String> {
++        if (!Settings.shared.lumoraFallback || failed.videoId != song.id) return emptyList()
++        val list = order(song)
++        val index = list.indexOf(key(failed))
++        return if (index < 0) emptyList() else list.drop(index + 1)
++    }
++
++    suspend fun choose(song: SongItem, candidates: List<String>, original: suspend () -> PlaybackResource): PlaybackResource {
++        var cause: Exception? = null
++        val choices = if (Settings.shared.lumoraFallback) candidates else candidates.take(1)
++        for (source in choices) {
++            try {
++                val result = when (source) {
++                    "Y" -> original()
++                    "F" -> local(song)
++                    else -> withTimeoutOrNull(4500L) { library(song, source) }
++                }
++                if (result != null) return result
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                if (source == "Y") cause = e
++            }
++        }
++        throw cause ?: IllegalStateException("No playable source for this track")
++    }
++
++    private fun local(song: SongItem): PlaybackResource? {
++        val docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String ?: return null
++        for ((ext, mime) in types) {
++            val path = "$docs/Lumora/${song.id}.$ext"
++            if (!NSFileManager.defaultManager.fileExistsAtPath(path)) continue
++            val url = NSURL.fileURLWithPath(path).absoluteString ?: continue
++            return resource(song, "Lumora Files", url, mime)
++        }
++        return null
++    }
++
++    private suspend fun library(song: SongItem, source: String): PlaybackResource? {
++        if (PlaybackNetworkStateStore.blocked.value) return null
++        val mono = source == "M"
++        val provider = if (mono) "monochrome" else "jiosaavn"
++        val base = (if (mono) Settings.shared.lumoraMono else Settings.shared.lumoraJio).trim().trimEnd('/')
++        if (!base.startsWith("https://") || base.any { it in "@?#" || it.isWhitespace() }) return null
++        val origin = Url(base)
++        return http.prepareGet("$base/$provider/${song.id}.json").execute { response ->
++            if (response.status.value != 200) return@execute null
++            val input = response.bodyAsChannel()
++            val buf = ByteArray(8193)
++            var used = 0
++            while (used < buf.size) {
++                val n = input.readAvailable(buf, used, buf.size - used)
++                if (n < 0) break
++                used += n
++            }
++            if (used == buf.size) return@execute null
++            val data = Json.parseToJsonElement(buf.decodeToString(0, used)).jsonObject
++            if (data["id"]?.jsonPrimitive?.content != song.id || data["provider"]?.jsonPrimitive?.content != provider) return@execute null
++            val url = data["url"]?.jsonPrimitive?.content ?: return@execute null
++            if (!url.startsWith("https://") || url.substringBefore('?').contains('@')) return@execute null
++            val media = Url(url)
++            if (media.host != origin.host || media.port != origin.port) return@execute null
++            val mime = types[data["format"]?.jsonPrimitive?.content.orEmpty().lowercase()] ?: return@execute null
++            resource(song, if (mono) "Monochrome" else "JioSaavn", url, mime)
++        }
++    }
++
++    private fun resource(song: SongItem, source: String, uri: String, mime: String) = PlaybackResource(
++        videoId = song.id, url = uri, headers = emptyMap(), loudnessDb = null, expiresAt = null,
++        mimeType = mime, clientName = source, profileId = "lumora-library", requireBoundedRange = false,
++        durationSeconds = song.duration?.takeIf { it > 0L },
++    )
++}
