@@ -1,28 +1,36 @@
-# Lumora Music · Build 5
+# Lumora Music · Build 6
 
 首次打开「探索曲库」默认关闭 YouTube Music 的首页推荐、搜索入口和手机端歌曲的远程音频回退。仍保留缓存查找和原有账户、视频、投屏等组件，这个开关不能当作系统级网络屏蔽。未预装第三方在线服务。
 
 ## 搜索和播放
 
 1. 首页或搜索页 → 音源管理。可以手动添加 Monochrome 兼容服务、自定义曲库，也可从 HTTPS 直链或本地文件导入。仅使用可信且有权播放的服务。
-2. 检查地址后启用。在探索曲库选择一个标签，输入关键词再点搜索。每次只查询选中服务。资料库标签查询已加入资料库的歌曲，收藏记录不保证存在可播放文件。需要 YouTube Music 时在音源管理手动开启，再从搜索页选择。
+2. 检查地址后启用。在探索曲库选择一个标签，输入关键词再点搜索。选择单一服务只向它查询。选择「全部已启用」会把搜索词发送到每个已启用的曲库及插件，最多并发三个任务，同时查询本地资料库。资料库标签查询已加入资料库的歌曲，收藏记录不保证存在可播放文件。需要 YouTube Music 时在音源管理手动开启，再从搜索页选择。
 3. 选择结果优先使用该服务。开启本地优先时先查本地。服务不可用时按设置尝试其他启用的服务，使用歌名、歌手和时长匹配。自定义搜索结果使用服务独立 ID，不把外部曲目 ID 作为 YouTube ID。
 4. 如只想听本地或个人音乐，可保持 YouTube Music 关闭。无可播放文件或服务时不会自动启用它。
 
-## JS 与 JSON 导入
+## 第六版 JS 插件
 
-支持最大 1 MiB 的 UTF-8 文本。链接需直接返回文件，不能用 GitHub 的网页预览链接，不跟随重定向。支持下方 JSON 数组或带块注释头的 JS。只读声明，不执行脚本，不支持 LX 运行时事件、脚本里的解析器和签名逻辑。标准 LX 的 @name 和 @version 仅进入信息列表。没有下列扩展声明的脚本不能用于播放。不要把普通网页或脚本链接当作曲库根地址。
+音源管理 → JavaScript · 插件管理 → 安装本地录音示例 → 运行并检查能力 → 启用。回到探索曲库，点示例标签，搜索 Demo。播放前将自己的录音放进 iPhone 文件 App 的 Lumora Music 文稿下的 Lumora 文件夹，命名为 demo.m4a、demo.mp3、demo.flac、demo.aac 或 demo.wav。示例不含音频。
+
+从本地文件或 HTTPS 直链导入 UTF-8 JS，单个最多 1 MiB，最多 12 个插件，全部序列化后最多 1500000 字节。禁用状态下不会参与搜索。手动检查也会执行初始化，只运行可信代码。同名插件须先删除旧版。第五版只留存名称和版本的脚本需要重新导入。保留 @lumoraBase 的旧声明式脚本仍按服务器配置导入，不执行代码。JSON 格式见下文。
+
+每次请求创建独立的非持久 WebKit 页面和 Worker，按请求重新初始化，设计执行时限约 3.5 秒。提供 window.lx 的 on、send、EVENT_NAMES、currentScriptInfo、基础 buffer 转换及 Promise。仅实现部分 LX 事件约定。脚本不能直接请求外部服务，lx.request 会报错。未实现 LX 原生网络、加密、账号和文件系统接口。请勿在脚本中写入密钥。能力检查是声明检查，不证明歌曲可播放。
+
+search 是 Lumora 扩展事件。只有 musicUrl 的脚本不能搜索。查询返回 tracks 数组或直接返回数组。musicUrl 只接受 local: 加 1–100 位英文字母、数字、下划线或短横线，由应用在 Lumora 文件夹内定位用户录音。不接受 URL 或任意文件路径。在线授权服务仍使用下方独立的 HTTPS 曲库协议。
 
 ```js
 /*!
- * @name 私人录音
+ * @name Lumora 本地录音示例
  * @version 1.0
- * @lumoraBase https://recordings.example.org
- * @lumoraType custom
  */
+const {on, send, EVENT_NAMES} = window.lx
+on(EVENT_NAMES.request,async ({action,info})=>{
+  if(action==='search')return [{id:'demo',title:'我的录音 Demo',artist:'Lumora'}].filter(t=>(t.title+t.artist).toLowerCase().includes(info.query.toLowerCase()))
+  if(action==='musicUrl' && info.musicInfo.id==='demo')return 'local:demo'
+})
+await send(EVENT_NAMES.inited,{status:true,sources:{local:{name:'录音',type:'music',actions:['search','musicUrl']}}})
 ```
-
-@lumoraType 可为 custom 或 monochrome。示例域名不能直接播放。导入只写入配置，新地址默认关闭。
 
 ## 目录协议
 
