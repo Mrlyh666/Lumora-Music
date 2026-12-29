@@ -1,13 +1,37 @@
-# Lumora Music · Build 4 音源管理
+# Lumora Music · Build 5
 
-在设置的播放器页面找到「音源管理」。新装默认使用原有 YouTube Music 流程，服务是否可用取决于网络、地区及账号。更新时保留符合格式的 Build 3 Monochrome 地址和开关。旧 JioSaavn 配置不再读取。未预置第三方曲库服务器。
+首次打开「探索曲库」默认关闭 YouTube Music 的首页推荐、搜索入口和手机端歌曲的远程音频回退。仍保留缓存查找和原有账户、视频、投屏等组件，这个开关不能当作系统级网络屏蔽。未预装第三方在线服务。
 
-## 添加和使用
+## 搜索和播放
 
-1. 选择「+ Monochrome」或「+ 自定义曲库」，填写可信授权服务的 HTTPS 根地址。不要填平台网页、账号、密钥或带查询参数的地址。配置存入应用偏好设置。
-2. 在下方服务器分组中改名、测试连接、启用或删除。测试向根地址发送 GET，只显示 HTTP 状态及耗时。根路径 404 不一定代表曲库不可用，200 也不保证能播歌。更换地址后需重新启用。
-3. 使用上移和下移调整顺序。默认先试已启用的服务器，再用 YouTube Music。可将 YouTube Music 提到所有服务器之前。若启用本地文件，本地始终排第一。关闭自动切换仅尝试第一项。每个服务查询时限 6.5 秒，多个无法连接的服务可能延长等待。
-4. 「导入或复制服务器列表」可复制文本备份或粘贴 JSON 数组。按地址合并，已有项不变，新项关闭，总数最多 24。下例为占位域名，不提供音乐。
+1. 首页或搜索页 → 音源管理。可以手动添加 Monochrome 兼容服务、自定义曲库，也可从 HTTPS 直链或本地文件导入。仅使用可信且有权播放的服务。
+2. 检查地址后启用。在探索曲库选择一个标签，输入关键词再点搜索。每次只查询选中服务。资料库标签查询已加入资料库的歌曲，收藏记录不保证存在可播放文件。需要 YouTube Music 时在音源管理手动开启，再从搜索页选择。
+3. 选择结果优先使用该服务。开启本地优先时先查本地。服务不可用时按设置尝试其他启用的服务，使用歌名、歌手和时长匹配。自定义搜索结果使用服务独立 ID，不把外部曲目 ID 作为 YouTube ID。
+4. 如只想听本地或个人音乐，可保持 YouTube Music 关闭。无可播放文件或服务时不会自动启用它。
+
+## JS 与 JSON 导入
+
+支持最大 1 MiB 的 UTF-8 文本。链接需直接返回文件，不能用 GitHub 的网页预览链接，不跟随重定向。支持下方 JSON 数组或带块注释头的 JS。只读声明，不执行脚本，不支持 LX 运行时事件、脚本里的解析器和签名逻辑。标准 LX 的 @name 和 @version 仅进入信息列表。没有下列扩展声明的脚本不能用于播放。不要把普通网页或脚本链接当作曲库根地址。
+
+```js
+/*!
+ * @name 私人录音
+ * @version 1.0
+ * @lumoraBase https://recordings.example.org
+ * @lumoraType custom
+ */
+```
+
+@lumoraType 可为 custom 或 monochrome。示例域名不能直接播放。导入只写入配置，新地址默认关闭。
+
+## 目录协议
+
+自定义曲库使用 GET /search?q={关键词}&limit=40，Monochrome 模式使用 GET /catalog/search/tracks?q={关键词}&limit=40。返回下方 tracks 格式。曲目 ID 允许 1 至 100 位 ASCII 字母、数字、下划线或短横线。可在搜索结果内提供同源的 url 和 format，也可实现下方索引接口，以便重新打开后恢复播放。仅有按 ID 查询的 Build 4 服务可能不支持搜索。索引未命中时也会尝试按名称查询对应目录。
+
+## 服务器管理
+1. 在下方服务器分组中改名、测试连接、启用或删除。测试向根地址发送 GET，只显示 HTTP 状态及耗时。根路径 404 不一定代表曲库不可用，200 也不保证能播歌。更换地址后需重新启用。
+2. 使用上移和下移调整顺序。默认先试已启用的服务器，再用已开启的 YouTube Music。可将 YouTube Music 提到所有服务器之前。若启用本地文件，本地始终排第一。关闭自动切换仅尝试第一项。每个服务查询时限 6.5 秒，多个无法连接的服务可能延长等待。
+3. 「导入或复制服务器列表」可复制文本备份或粘贴 JSON 数组。按地址合并，已有项不变，新项关闭，总数最多 24。下例为占位域名，不提供音乐。
    
 ```json
 [
@@ -16,7 +40,7 @@
 ]
 ```
 
-本地文件放入 iPhone 文件 App 中 Lumora Music 文稿的 Lumora 文件夹，按 YouTube 歌曲 ID 命名，例如 demo123.flac。支持 flac、m4a、mp3、aac、wav。播放优先级用于手机上的歌曲音频。下载、投屏、视频和主搜索目录沿用上游行为。
+本地文件放入 iPhone 文件 App 中 Lumora Music 文稿的 Lumora 文件夹，按 YouTube 歌曲 ID 命名，例如 demo123.flac。支持 flac、m4a、mp3、aac、wav。播放优先级用于手机上的歌曲音频。下载、投屏、视频和视频搜索沿用上游行为。
 
 ## 服务端协议
 
@@ -31,7 +55,7 @@
 
 ### Monochrome 目录适配范围
 
-直接索引未命中时（例如 404），请求 GET /catalog/search/tracks?q={artist+title}&limit=12。按 Monochrome 风格解析 tracks。下例为自有服务返回的模拟数据。
+Monochrome 直接索引未命中时（例如 404），请求 GET /catalog/search/tracks?q={artist+title}&limit=12。按 Monochrome 风格解析 tracks。下例为自有服务返回的模拟数据。
 
 ```json
 {"tracks":[{"trackId":"rec01","title":"Demo","artistNames":["Artist"],"duration":182,"playable":true,"format":"flac","url":"https://library.example.org/audio/rec01.flac"}]}
