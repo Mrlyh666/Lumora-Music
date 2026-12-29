@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/build-lumora-ipa.yml"
       - "patches/decks.patch"
+      - "patches/sources.patch"
       - "assets/vinyl.jpg.b64"
   workflow_dispatch:
 
@@ -791,6 +792,8 @@ jobs:
           chmod +x gradlew scripts/build_ios.sh
           git apply --check "$GITHUB_WORKSPACE/patches/decks.patch"
           git apply "$GITHUB_WORKSPACE/patches/decks.patch"
+          git apply --check "$GITHUB_WORKSPACE/patches/sources.patch"
+          git apply "$GITHUB_WORKSPACE/patches/sources.patch"
           base64 -D -i "$GITHUB_WORKSPACE/assets/vinyl.jpg.b64" -o "$RUNNER_TEMP/vinyl.jpg"
           echo "7f3d93b166823a78fe99bd5875697410de91d3adfa6c6b7424cce6d219f70d14  $RUNNER_TEMP/vinyl.jpg" | shasum -a 256 -c -
           sips -s format png "$RUNNER_TEMP/vinyl.jpg" --out iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png
