@@ -1,0 +1,41 @@
+name: Reloc 1.0.7 unsigned iOS
+on:
+  push:
+    branches: ["build/reloc-107-31d43fb"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: 2463553057/Reloc
+          ref: 31d43fbf108f0202c2188f699c5fa0e3b0a8bd67
+          persist-credentials: false
+      - name: Verify uploaded source fingerprint
+        run: |
+          python3 - <<'PY'
+          import hashlib,subprocess,pathlib
+          h=hashlib.sha256()
+          for n in sorted(subprocess.check_output(['git','ls-files','-z']).split(b'\0')):
+              if n: h.update(n+b'\0'+hashlib.sha256(pathlib.Path(n.decode()).read_bytes()).digest())
+          print(h.hexdigest())
+          assert h.hexdigest()=='452d4c8990a725288833ba3477e3a9aa2ed3dfe909231e216446a845b5575482'
+          PY
+      - name: Archive device app
+        run: |
+          set -eo pipefail
+          xcodebuild build -project Reloc.xcodeproj -scheme Reloc -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+          mkdir -p Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/Reloc.app Payload/Reloc.app
+          lipo -verify_arch arm64 Payload/Reloc.app/Reloc
+          zip -qr Reloc-1.0.7.ipa Payload
+          unzip -tq Reloc-1.0.7.ipa
+          shasum -a 256 Reloc-1.0.7.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-1.0.7
+          path: Reloc-1.0.7.ipa
+          retention-days: 3
